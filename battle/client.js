@@ -24,13 +24,17 @@ async function poll(){
 function showRoom(id){room=id;persist();battle();}
 async function start(action){
  if(busy)return;busy=true;message("");try{
- const r=action==="join"?await api("/rooms/"+$("code").value.trim().toLowerCase()+"/join"):await api(action==="match"?"/match":"/rooms");
+ const code=$("code").value.trim();
+ if(action!=="match"&&!/^\d{4}$/.test(code))throw Error("数字4桁のパスワードを入力してください");
+ const r=action==="join"?await api("/rooms/"+code+"/join"):action==="create"?await api("/rooms",{code}):await api("/match");
+ if(action==="create"&&r.room!==code)throw Error("対戦サーバーの更新が必要です");
  showRoom(r.room);
  }catch(e){message(e.message);}finally{busy=false;}
 }
-$("random").onclick=()=>start("match");$("create").onclick=()=>start("create");$("join").onclick=()=>{if(!/^[a-f0-9]{12}$/i.test($("code").value.trim()))return message("12文字のルームコードを入力");start("join");};
+$("random").onclick=()=>start("match");$("create").onclick=()=>start("create");$("join").onclick=()=>start("join");
+$("code").addEventListener("input",()=>{$("code").value=$("code").value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,"").slice(0,4);});
 $("resume").onclick=()=>battle();
-$("endpoint").value=endpoint;$("saveEndpoint").onclick=async()=>{try{endpoint=normalize($("endpoint").value.trim());const r=await fetch(endpoint+"/health",{signal:AbortSignal.timeout(8000)});if(!r.ok||!(await r.json()).ok)throw Error("対戦サーバーではありません");localStorage.setItem("kigan-battle-endpoint",endpoint);setConnection("接続確認済み");message("");}catch(e){message(e.message);}};
+$("endpoint").value=endpoint;$("saveEndpoint").onclick=async()=>{try{endpoint=normalize($("endpoint").value.trim());const r=await fetch(endpoint+"/health",{signal:AbortSignal.timeout(8000)});const health=await r.json();if(!r.ok||!health.ok)throw Error("対戦サーバーではありません");if(health.roomCodeDigits!==4)throw Error("対戦サーバーを最新版に更新してください");localStorage.setItem("kigan-battle-endpoint",endpoint);setConnection("接続確認済み");message("");}catch(e){message(e.message);}};
 setConnection(endpoint?"対戦サーバー設定済み":"対戦サーバー未設定・Cloudflare接続後に利用できます");
 $("quit").onclick=async()=>{if(state?.phase!=="end"&&!confirm("対戦から退出しますか？"))return;try{if(state?.phase!=="end")await api("/rooms/"+room+"/leave");}catch(e){message(e.message);return;}room="";persist();lobby();};
 $("homeLink").onclick=e=>{if(!$("battle").hidden&&state?.phase!=="end"&&!confirm("ホームに戻りますか？ 20秒以内なら復帰可能です。"))e.preventDefault();};
@@ -63,7 +67,7 @@ async function action(kind,value,stage){
 }
 function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
 function render(){
- const s=state,a=$("arena");a.replaceChildren();if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const w=wait("挑戦者を待つ","友達にこのコードを共有");w.append(el("div","roomCode",s.room));const b=el("button","primary","コードをコピー");b.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);b.textContent="コピー済み";}catch{message("コードを手動でコピーしてください");}};w.append(b);a.append(w);return;}
+ const s=state,a=$("arena");a.replaceChildren();if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait("挑戦者を待つ",friend?"相手に4桁のパスワードを伝えてください":"対戦相手を検索中");if(friend){w.append(el("div","roomCode",s.room));const b=el("button","primary","パスワードをコピー");b.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);b.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(b);}a.append(w);return;}
  if(s.phase==="end"){$("phase").textContent="対局終了";const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",({goal:"10,000点到達",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"})[s.reason]||"");w.firstChild.className="win";const b=el("button","primary","ロビーに戻る");b.onclick=()=>{room="";persist();lobby();};w.append(b);a.append(w);return;}
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
  if(s.phase==="answer"&&!isOwn(s)){$("phase").textContent="形勢を見抜け";const q=s.question,h=el("div","cardHead");h.append(el("span","","正解で獲得"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));const buttons=el("div","actions"),left=el("button","","← 先手有利"),right=el("button","","後手有利 →");left.onclick=()=>action("answer","black",stage);right.onclick=()=>action("answer","white",stage);buttons.append(left,right);gesture(stage,"answer",side=>action("answer",side,stage));a.append(h,stage,el("p","hint","局面を左右にスワイプ"),buttons);return;}
