@@ -38,7 +38,7 @@ try{
      await page.locator('#otherModes').click();
      const modes=[['天下棋戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['絶対感覚',['judgment','eternal_mate','impossible_king']],['不撓不屈',['zero_mercy','final_crown','abyss']],['刹那見切',['demon_board','checkmate_storm','dragon_king']],['大局眼力',['one_move','final_shogun','fate_general']]];
      for(const [label,tracks] of modes){
-      await page.getByRole('button',{name:new RegExp(label)}).click();
+      await page.getByRole('button',{name:new RegExp(label)}).click();if(label==='天下棋戦')await page.locator('#rankAuto').click();
       await page.waitForFunction(ids=>window.audioQA.some(x=>x[0]==='track'&&ids.includes(x[1])),tracks);
       const track=await page.evaluate(()=>window.audioQA.filter(x=>x[0]==='track').at(-1)[1]);assert.ok(tracks.includes(track));
       await page.locator('#back').click();
@@ -46,11 +46,11 @@ try{
      }
      await page.locator('#modeBack').click();assert.ok(await page.evaluate(()=>window.audioQA.some(x=>x[0]==='fx'&&x[1]==='boss_appear')));
     }
-    await page.locator('#aboutBtn').click();await page.locator('#aboutDialog #analysisBtn').waitFor();await page.locator('#aboutDialog #historyBtn').waitFor();
+    await page.locator('#aboutBtn').click();await page.locator('#aboutDialog #analysisBtn').waitFor();await page.locator('#aboutDialog #historyBtn').waitFor();assert.equal(await page.locator('#aboutDialog #difficulty,#aboutDialog #aboutHelp').count(),0);assert.equal(await page.locator('#photoChange').isVisible(),true);
     await page.locator('#pieceTheme').selectOption('double');
     if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
-    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();
+    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
     await page.locator('#choices button').first().waitFor();
     assert.equal(await page.locator('#choices button').count(),2);await fits('#boards .boardCard,#choices button');
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
