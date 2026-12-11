@@ -1,6 +1,6 @@
 // Keep online duel separate from solo records and screens.
 const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
-const DEFAULT_ENDPOINT=""; // Set after deploying the Worker.
+const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(STORE)||"{}")}catch{return {}}};
 let saved=read(),token=saved.token||crypto.randomUUID(),room=saved.room||"",endpoint=localStorage.getItem("kigan-battle-endpoint")||DEFAULT_ENDPOINT,state=null,clockOffset=0,selected=0,renderKey="",busy=false,pollTimer=null,polling=false,generation=0;
 const persist=()=>sessionStorage.setItem(STORE,JSON.stringify({token,room}));
