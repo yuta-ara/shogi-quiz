@@ -219,7 +219,7 @@ body[data-screen="home"] main,body[data-screen="modeSelect"] main,body[data-scre
 #modeSelect .rankPath{flex:none;margin:0;padding:0 3px 2px}#modeSelect .rankPathText{font-size:clamp(14px,4vw,18px);font-weight:750;color:#315040;line-height:1.2}#modeSelect .rankLine{height:5px;margin-top:4px}
 #modeSelect .modeGrid{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:7px}
 #modeSelect .mode,#modeSelect .mode.feature{grid-column:auto;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:0;min-width:0;gap:0;border:1px solid #b2995a;box-shadow:0 2px 0 #ae9b72;background:#15291d;isolation:isolate;padding:0 4px 4px}
-#modeSelect .mode .frogPortrait,#modeSelect .mode.feature .frogPortrait{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;grid-row:auto;z-index:-2;background-size:300% 200%}
+#modeSelect .mode,#modeSelect .mode.feature{container-type:size}#modeSelect .mode .frogPortrait,#modeSelect .mode.feature .frogPortrait{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;grid-row:auto;z-index:-2;background-size:max(300cqw,300cqh) auto}
 #modeSelect .mode:after{content:"";display:block;position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 15%,#111f1640 43%,#0c1c14e8 78%,#0b180ff7);pointer-events:none}
 #modeSelect .mode .modeWords{display:block;flex:none;width:100%;padding:2px 0 0;min-width:0}
 #modeSelect .mode strong,#modeSelect .mode.feature strong{font:800 clamp(21px,6.3vw,29px)/1.18 "Hiragino Mincho ProN","Yu Mincho",serif;color:#fff2bf;white-space:nowrap;text-shadow:0 2px 3px #000}
