@@ -13,8 +13,8 @@ const rows=Array.from({length:180},(_,i)=>{
  return {sfen:ranks.join('/')+' b 2Pp '+(i+1),eval_black:i%2?500+i:-500-i};
 });
 const server=createServer(async(req,res)=>{
- if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
- if(req.url==='/assets/music/boss-audio.js'){try{res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
+ if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url.split('?')[0],import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
+ if(req.url.split('?')[0]==='/assets/music/boss-audio.js'){try{res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.startsWith('/data/')){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(rows));}
  else{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);}
 });
@@ -30,14 +30,14 @@ try{
     await page.goto(url);await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-home.png',fullPage:true});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','その他モード','設定']);
-    await page.locator('#versusMock').click();await page.getByRole('heading',{name:'準備中です'}).waitFor();await page.locator('#mockClose').click();
+    await page.locator('#versusMock').click();await page.waitForURL('**/battle/');await page.goto(url);
     if(width===375){
-     assert.equal(await page.evaluate(()=>window.ShogiBossAudio.tracks.length),24);
+     assert.equal(await page.evaluate(()=>window.ShogiBossAudio.tracks.length),24);assert.deepEqual(await page.evaluate(()=>['answer_correct','answer_wrong'].map(id=>window.ShogiBossAudio.effectScore(id).events.map(e=>e.type))),[['bell','bell'],['buzzer','buzzer']]);
      await page.evaluate(()=>{const base=window.ShogiBossAudio,log=window.audioQA=[];window.ShogiBossAudio={...base,playTrack(ctx,id,options){const handle=base.playTrack(ctx,id,options);log.push(['track',id]);return {stop(){log.push(['stop',id]);handle.stop();},setVolume(v){log.push(['volume',v]);handle.setVolume(v);}};},playEffect(ctx,id,options){log.push(['fx',id]);return base.playEffect(ctx,id,options);}};});
      await page.locator('#otherModes').click();
-     const modes=[['棋力認定戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['AI完全一致',['judgment','eternal_mate','impossible_king']],['生き残り戦',['zero_mercy','final_crown','abyss']],['一瞬の棋眼',['demon_board','checkmate_storm','dragon_king']],['形勢判断',['one_move','final_shogun','fate_general']]];
+     const modes=[['天下棋戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['絶対感覚',['judgment','eternal_mate','impossible_king']],['不撓不屈',['zero_mercy','final_crown','abyss']],['刹那見切',['demon_board','checkmate_storm','dragon_king']],['大局眼力',['one_move','final_shogun','fate_general']]];
      for(const [label,tracks] of modes){
-      await page.getByRole('button',{name:new RegExp(label)}).click();await page.locator('#confirmStart').click();
+      await page.getByRole('button',{name:new RegExp(label)}).click();
       await page.waitForFunction(ids=>window.audioQA.some(x=>x[0]==='track'&&ids.includes(x[1])),tracks);
       const track=await page.evaluate(()=>window.audioQA.filter(x=>x[0]==='track').at(-1)[1]);assert.ok(tracks.includes(track));
       await page.locator('#back').click();
@@ -45,11 +45,11 @@ try{
      }
      await page.locator('#modeBack').click();assert.ok(await page.evaluate(()=>window.audioQA.some(x=>x[0]==='fx'&&x[1]==='boss_appear')));
     }
-    await page.locator('#aboutBtn').click();
+    await page.locator('#aboutBtn').click();await page.locator('#aboutDialog #analysisBtn').waitFor();await page.locator('#aboutDialog #historyBtn').waitFor();
     await page.locator('#pieceTheme').selectOption('double');
     if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
-    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/棋力認定戦/}).click();await page.locator('#confirmStart').click();
+    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();
     await page.locator('#choices button').first().waitFor();
     assert.equal(await page.locator('#choices button').count(),2);
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
@@ -75,7 +75,7 @@ try{
     }
     assert.equal(await page.locator('#next').count(),0);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).total),width===375?6:2);
-    await page.locator('#back').click();await page.getByRole('button',{name:/形勢判断/}).click();await page.locator('#confirmStart').click();
+    await page.locator('#back').click();await page.getByRole('button',{name:/大局眼力/}).click();
     await page.locator('#choices button').first().waitFor();
     assert.deepEqual(await page.locator('#choices button').allTextContents(),['先手','後手']);
     await page.locator('#choices button').first().click();await page.locator('#result').waitFor();
@@ -85,18 +85,16 @@ try{
      assert.deepEqual(helpers,{side:[1000,1000,700,700,400,400,200,200,100],score:900,flash:400,exact:26,speed:7});
      page.on('dialog',dialog=>dialog.accept());
      await page.locator('#back').click();
-     await page.getByRole('button',{name:/AI完全一致/}).click();await page.locator('#confirmStart').click();
-     const wheels=page.getByRole('spinbutton');await wheels.first().waitFor();assert.equal(await wheels.count(),4);
-     await wheels.nth(0).focus();await page.keyboard.press('4');assert.equal(await page.getByRole('button',{name:'判定',exact:true}).isDisabled(),true);
-     await page.keyboard.press('1');await wheels.nth(1).focus();await page.keyboard.press('2');
-     const digit=await wheels.nth(2).boundingBox();await page.mouse.move(digit.x+digit.width/2,digit.y+digit.height/2);await page.mouse.down();await page.mouse.move(digit.x+digit.width/2,digit.y+digit.height/2-48,{steps:8});await page.mouse.up();
-     assert.equal(await wheels.nth(2).getAttribute('aria-valuenow'),'2');
-     await page.getByRole('button',{name:'正負切替'}).click();
-     assert.equal(await page.locator('.exactReadout').innerText(),'評価値 -1220');
+     await page.getByRole('button',{name:/絶対感覚/}).click();
+     const slots=page.locator('.exactKeySlot'),keys=page.locator('.exactKeyNum');await slots.first().waitFor();assert.equal(await slots.count(),4);assert.equal(await keys.count(),10);
+     await keys.nth(4).click();assert.equal(await page.getByRole('button',{name:'判定',exact:true}).isDisabled(),true);
+     await slots.nth(0).click();await keys.nth(1).click();await keys.nth(2).click();await keys.nth(2).click();await keys.nth(0).click();
+     assert.deepEqual(await slots.allTextContents(),['1','2','2','0']);
+     await page.getByRole('button',{name:'正負切替'}).click();assert.equal(await page.getByRole('button',{name:'正負切替'}).innerText(),'−');
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
      await page.getByRole('button',{name:'判定',exact:true}).click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/誤差/);
      await page.locator('#back').click();
-     await page.getByRole('button',{name:/生き残り戦/}).click();await page.locator('#confirmStart').click();
+     await page.getByRole('button',{name:/不撓不屈/}).click();
      const actual=async()=>page.locator('#boards .cell').evaluateAll(cells=>{const find=t=>cells.findIndex(c=>c.querySelector('.glyph')?.textContent===t);const f=find('馬')%9,g=find('龍')%9,h=find('歩兵')%9;const i=f+9*g+81*h;return i%2?500+i:-500-i;});
      for(let i=0;i<4;i++){
       await page.locator('#choices button').first().waitFor();const truth=await actual(),options=await page.locator('#choices button').allTextContents();
@@ -106,7 +104,7 @@ try{
       if(i<3)await page.locator('#result').waitFor({state:'hidden'});
      }
      await page.locator('#summaryValue').waitFor();assert.match(await page.locator('#summaryValue').innerText(),/pt$/);
-     await page.locator('#summaryHome').click();await page.locator('#otherModes').click();await page.getByRole('button',{name:/一瞬の棋眼/}).click();await page.locator('#confirmStart').click();
+     await page.locator('#summaryHome').click();await page.locator('#otherModes').click();await page.getByRole('button',{name:/刹那見切/}).click();
      await page.locator('#boards .board').waitFor();assert.equal(await page.locator('#choices button').count(),0);
      await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
