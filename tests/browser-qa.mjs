@@ -12,7 +12,8 @@ const rows=Array.from({length:180},(_,i)=>{
  const ranks=grid.map(row=>{let s='',n=0;for(const p of row){if(p){if(n)s+=n;n=0;s+=p;}else n++;}return s+(n||'');});
  return {sfen:ranks.join('/')+' b 2Pp '+(i+1),eval_black:i%2?500+i:-500-i};
 });
-const server=createServer((req,res)=>{
+const server=createServer(async(req,res)=>{
+ if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.startsWith('/data/')){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(rows));}
  else{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);}
 });
@@ -27,10 +28,12 @@ try{
     const errors=[];page.on('pageerror',e=>errors.push(String(e)));
     await page.goto(url);await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-home.png',fullPage:true});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','その他モード','設定']);
+    await page.locator('#versusMock').click();await page.getByRole('heading',{name:'準備中です'}).waitFor();await page.locator('#mockClose').click();
     await page.locator('#aboutBtn').click();
     await page.locator('#pieceTheme').selectOption('double');
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
-    await page.getByRole('button',{name:/棋力認定戦/}).click();await page.locator('#confirmStart').click();
+    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/棋力認定戦/}).click();await page.locator('#confirmStart').click();
     await page.locator('#choices button').first().waitFor();
     assert.equal(await page.locator('#choices button').count(),2);
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
@@ -87,7 +90,7 @@ try{
       if(i<3)await page.locator('#result').waitFor({state:'hidden'});
      }
      await page.locator('#summaryValue').waitFor();assert.match(await page.locator('#summaryValue').innerText(),/pt$/);
-     await page.locator('#summaryHome').click();await page.getByRole('button',{name:/一瞬の棋眼/}).click();await page.locator('#confirmStart').click();
+     await page.locator('#summaryHome').click();await page.locator('#otherModes').click();await page.getByRole('button',{name:/一瞬の棋眼/}).click();await page.locator('#confirmStart').click();
      await page.locator('#boards .board').waitFor();assert.equal(await page.locator('#choices button').count(),0);
      await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
