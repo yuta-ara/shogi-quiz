@@ -1,16 +1,14 @@
-<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f4f2ed"><title>棋眼 | 将棋評価値クイズ</title>
-<style>
-:root{color-scheme:light;--ink:#232e2a;--muted:#6d7771;--green:#225b49;--paper:#f5f3ee;--line:#deded4}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;-webkit-text-size-adjust:100%}main{max-width:480px;margin:auto;padding:16px 16px max(24px,env(safe-area-inset-bottom));}header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 13px}h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:30px;letter-spacing:.15em;margin:0}header small{display:block;color:var(--muted);font-size:10px;letter-spacing:.1em}.rating{text-align:right;font-size:12px;color:var(--muted)}.rating strong{display:block;font-variant-numeric:tabular-nums;color:var(--green);font-size:28px;line-height:1.05}.summary{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:12px}.filters{display:flex;gap:8px;margin-bottom:12px}.filters label{flex:1;font-size:11px;color:var(--muted)}select{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);padding:9px;font:inherit;font-size:14px}.panel{background:#fff;border:1px solid #e1e1d6;border-radius:15px;padding:12px;box-shadow:0 5px 18px #222b1810}.hand{display:flex;align-items:center;gap:8px;min-height:29px;font-size:12px}.hand span{color:var(--muted);overflow-wrap:anywhere}.hand b{font-size:11px;border:1px solid var(--line);padding:4px 8px;border-radius:6px;white-space:nowrap}.hand b.active{background:var(--green);border-color:var(--green);color:white}.coordinates{display:grid;grid-template-columns:repeat(9,1fr);font-size:10px;text-align:center;color:var(--muted);padding:0 15px 3px 0}.board-area{display:flex;align-items:stretch;gap:3px}.board{width:calc(100% - 15px);aspect-ratio:1;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);border:1px solid #886333;background:#e7bd80;box-shadow:inset 0 0 30px #965b2620}.ranks{display:grid;grid-template-rows:repeat(9,1fr);width:12px;align-items:center;color:var(--muted);font-size:10px;text-align:center}.cell{border-right:1px solid #8a653d;border-bottom:1px solid #8a653d;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}.cell:nth-child(9n){border-right:0}.cell:nth-last-child(-n+9){border-bottom:0}.piece{width:87%;height:91%;clip-path:polygon(50% 0,85% 17%,98% 100%,2% 100%,15% 17%);background:#f8e3b3;display:flex;align-items:center;justify-content:center;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:700;color:#352716;font-size:clamp(16px,5vw,26px);padding-top:8%;line-height:1;filter:none}.piece.white{transform:rotate(180deg)}.piece.promoted{color:#9b2928}.piece .small{font-size:.57em;letter-spacing:-.06em}.prompt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:13px 0 4px}.prompt h2{font-size:19px;margin:0}.prompt small{font-size:11px;color:var(--muted)}.hint{font-size:11px;color:var(--muted);margin:0 0 10px}.choices{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}button{font:inherit;cursor:pointer;touch-action:manipulation}button:disabled{cursor:default}.answer{background:#fff;border:1px solid #cbd6ce;border-radius:10px;min-height:59px;color:var(--green);font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}.answer:active:not(:disabled){transform:scale(.98)}.answer.right{background:#dceee3;border:2px solid #28774b;color:#185d37}.answer.wrong{background:#f8e0de;border:2px solid #bb4545;color:#983434}#feedback{padding:10px 12px;margin:10px 0 0;border-radius:9px;background:#f1f4ef;font-size:13px}#feedback.bad{background:#faefeb}#verdict{font-weight:800}#delta{float:right;font-weight:700}#detail{margin-top:5px}#next{width:100%;margin-top:12px;border:0;border-radius:10px;padding:14px;background:var(--green);color:white;font-weight:700}#next:disabled{opacity:.45}#status{font-size:13px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}#status:empty{display:none}footer{margin-top:18px;color:var(--muted);font-size:11px;line-height:1.65}#pick{background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--green);margin-bottom:7px}[hidden]{display:none!important}@media(max-height:730px){main{padding-top:9px}.panel{padding:8px}header{margin-bottom:7px}.summary,.filters{margin-bottom:7px}.prompt{margin-top:9px}.answer{min-height:50px}}
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3f1eb"><title>棋眼 | 将棋評価値</title><style>
+:root{color-scheme:light;--ink:#24322c;--muted:#748078;--green:#28624d;--line:#dfded3;--paper:#f3f1eb;--gold:#bca05b}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 50% 0,#fffdf8 0,var(--paper) 65%);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;-webkit-text-size-adjust:100%;min-height:100dvh}main{max-width:460px;margin:auto;padding:14px 15px max(24px,env(safe-area-inset-bottom));}button,select{font:inherit;touch-action:manipulation}button{cursor:pointer;border:0}button:disabled{cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #789d87;outline-offset:3px}[hidden]{display:none!important}.brand{text-align:center;margin:30px 0 22px}.brand h1{font:700 57px/1.1 "Hiragino Mincho ProN","Yu Mincho",serif;letter-spacing:.17em;margin:0 0 8px;padding-left:.17em}.brand small{letter-spacing:.3em;color:var(--muted);font-size:10px}.ratingCard{border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,#fffefa,#faf8ef);padding:24px 20px;box-shadow:0 10px 30px #27362a0d;text-align:center}.ratingCard small{color:var(--muted);font-size:12px}.ratingCard strong{display:block;font-size:64px;letter-spacing:-.045em;line-height:1.15;color:var(--green);font-variant-numeric:tabular-nums}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:17px 0 0;padding-top:18px;border-top:1px solid var(--line)}.metrics div+div{border-left:1px solid var(--line)}.metrics b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.best{margin-top:14px;font-size:12px;color:var(--muted)}.best b{color:var(--ink)}.difficulty{margin:20px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:14px}.difficulty label{font-weight:700;font-size:14px}select{appearance:auto;background:#fffdf8;border:1px solid var(--line);border-radius:10px;padding:11px 15px;color:var(--ink);min-width:140px}.primary{width:100%;min-height:58px;border-radius:15px;background:linear-gradient(145deg,#397b60,#245640);color:white;font-size:19px;font-weight:800;box-shadow:0 5px 0 #1c4735,0 8px 18px #244b3e25;letter-spacing:.08em}.primary:active{transform:translateY(3px);box-shadow:0 2px 0 #1c4735}.secondary{background:#fffdf8;border:1px solid var(--line);border-radius:12px;padding:13px;color:var(--green);font-weight:700;width:100%;margin-top:15px}.reset{display:block;margin:20px auto 0;color:#8c7771;background:transparent;font-size:12px;padding:10px}.gameHeader{height:44px;display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}.back{font-size:21px;background:transparent;color:var(--ink);min-width:44px;min-height:44px;text-align:left}.gameHeader .miniBrand{font:700 23px "Yu Mincho",serif;letter-spacing:.1em}.gameRating{font-size:20px;font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}.panel{background:#fffdf7;border:1px solid #e0daca;border-radius:14px;padding:10px;box-shadow:0 6px 20px #302d1c10}.hand{display:flex;align-items:center;gap:10px;min-height:46px;padding:5px 1px}.hand>b{font-size:25px;line-height:1;flex:none;color:#303630}.handList{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:1;min-width:0}.handPiece{font-size:19px;font-weight:700;white-space:nowrap;line-height:1.3;background:#f4dfb5;border-radius:4px;padding:3px 6px;color:#4b3720}.noHand{font-size:17px;color:#9c978b}.coordinates{display:grid;grid-template-columns:repeat(9,1fr);text-align:center;font-size:10px;color:var(--muted);padding:0 14px 4px 0}.boardArea{display:flex;gap:3px}.board{width:calc(100% - 14px);aspect-ratio:1;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));border:1px solid #79522f;background:linear-gradient(128deg,#e9c68c,#e2b978);box-shadow:inset 0 0 20px #aa713720}.ranks{width:11px;display:grid;grid-template-rows:repeat(9,1fr);align-items:center;text-align:center;font-size:10px;color:var(--muted)}.cell{border-right:1px solid #8a653d;border-bottom:1px solid #8a653d;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center}.cell:nth-child(9n){border-right:0}.cell:nth-last-child(-n+9){border-bottom:0}.piece{width:88%;height:91%;clip-path:polygon(50% 0,85% 17%,98% 100%,2% 100%,15% 17%);background:linear-gradient(145deg,#fff1cc,#f0d39a);display:flex;align-items:center;justify-content:center;padding-top:8%;font:700 clamp(16px,5vw,26px)/1 "Hiragino Mincho ProN","Yu Mincho",serif;color:#352716}.piece.white{transform:rotate(180deg)}.piece.promoted{color:#a22c2c}.piece .small{font-size:.56em;letter-spacing:-.05em}.choices{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:15px}.answer{min-height:68px;border-radius:14px;background:#fffdf8;border:1px solid #c8d3c9;box-shadow:0 4px 0 #d4dbd1;color:var(--green);font-size:30px;letter-spacing:-.03em;font-weight:800;font-variant-numeric:tabular-nums;transition:transform .12s,background .15s}.answer:active:not(:disabled){transform:translateY(3px);box-shadow:none}.answer.right{background:#dceee3;border-color:#428366;color:#246048;box-shadow:0 4px 0 #a9cbb5}.answer.wrong{background:#fae6e0;border-color:#c37c70;color:#a34336;box-shadow:0 4px 0 #e7bcb4}.result{position:relative;display:flex;justify-content:space-between;align-items:center;margin:17px 0 12px;padding:9px 13px;border-radius:12px;background:#e5efe5;color:#246048;font-size:20px;font-weight:800}.result.bad{background:#f8e8e2;color:#a34336}.result.pop{animation:pop .3s ease-out}.result #delta{font-size:26px;font-variant-numeric:tabular-nums}#sparks{position:absolute;inset:50% 50%;pointer-events:none;z-index:3}#sparks i{position:absolute;width:7px;height:7px;border-radius:2px;animation:spark .65s ease-out both}@keyframes spark{from{transform:translate(0,0);opacity:1}to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}@keyframes pop{0%{transform:scale(.94);opacity:.4}65%{transform:scale(1.025)}100%{transform:scale(1);opacity:1}}#next{margin-top:12px;min-height:53px}#status{text-align:center;color:var(--muted);padding:70px 0 25px;font-size:14px}.historyHeader{display:flex;align-items:center;gap:10px;margin:10px 0 20px}.historyHeader h2{margin:0;font-size:23px}.historyRow{display:flex;align-items:center;gap:12px;padding:15px 6px;border-bottom:1px solid var(--line)}.historyRow>b{font-size:26px;min-width:28px}.historyRow strong{font-size:15px}.historyRow small{display:block;color:var(--muted);font-size:11px;margin-top:4px}.historyRate{margin-left:auto;text-align:right}.positive{color:var(--green)}.negative{color:#aa493b}.empty{text-align:center;color:var(--muted);margin:40px 0}dialog{border:1px solid var(--line);border-radius:18px;padding:22px;width:min(330px,90vw);background:#fffdf8;color:var(--ink)}dialog::backdrop{background:#172a2355}dialog h3{margin:0 0 8px}dialog p{font-size:14px;color:var(--muted)}.dialogButtons{display:flex;gap:8px;margin-top:20px}.dialogButtons button{flex:1;padding:13px;border-radius:9px;background:#eeeae1}.dialogButtons button:last-child{background:#a94d43;color:white}.version{color:#9a9e92;text-align:center;font-size:10px;letter-spacing:.08em;margin-top:18px}@media(max-height:720px){main{padding-top:8px}.gameHeader{height:36px;margin-bottom:4px}.panel{padding:7px}.hand{min-height:36px;padding:3px 0}.handPiece{font-size:17px}.choices{margin-top:10px}.answer{min-height:55px}.result{margin:10px 0 5px}.brand{margin:15px 0}.ratingCard{padding:15px}.ratingCard strong{font-size:54px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
-<header><div><h1>棋眼</h1><small>SHOGI EVALUATION QUIZ · 2択 v3</small></div><div class="rating">あなたのレート<strong id="rate">1000</strong></div></header>
-<div class="summary"><span id="record">未挑戦</span><span id="streak">0連続</span></div>
-<div class="filters"><label>手番<select id="side"><option value="all">すべて</option><option value="black">先手番</option><option value="white">後手番</option></select></label><label>難易度<select id="difficulty"><option value="auto">自動（レート連動）</option><option value="0">入門 ±2500点</option><option value="1">初級 ±1000点</option><option value="2">中級 ±500点</option><option value="3">上級 ±250点</option><option value="4">有段 ±150点</option><option value="5">達人 ±100点</option></select></label></div>
-<section id="question" hidden><div class="panel"><div class="hand"><b id="whiteLabel">△ 後手</b><span id="whiteHand">なし</span></div><div class="coordinates"><span>9</span><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="board-area"><div id="board" class="board" aria-label="将棋盤"></div><div class="ranks"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>七</span><span>八</span><span>九</span></div></div><div class="hand"><b id="blackLabel">▲ 先手</b><span id="blackHand">なし</span></div></div>
-<div class="prompt"><h2>この局面の評価値は？</h2><small id="turn"></small></div><p class="hint">＋は先手有利、−は後手有利　｜　<span id="level"></span></p><div id="choices" class="choices"></div><div id="feedback" hidden role="status"><span id="verdict"></span><span id="delta"></span><div id="detail"></div></div></section>
-<p id="status" role="status">読み込み中…</p><button id="next" type="button">問題を読み込む</button>
-<footer><button id="pick" type="button">ローカルの data フォルダを選択</button> <button id="pickFiles" type="button" style="padding:8px 12px;border:1px solid #deded4;background:white;border-radius:8px;color:#225b49">JSONファイルを選択</button><input id="folder" type="file" webkitdirectory multiple hidden><input id="jsonFiles" type="file" accept=".json,application/json" multiple hidden><div>評価値は収録データの先手基準。問題レートは2択の点差から算出（600～2000）。プレイヤーレートは1000スタート、偶然正答率50%を考慮したElo方式。同じレートの問題の期待正答率は75%。将棋の公式レーティングとは異なります。</div><div>局面データ出典：<a href="https://huggingface.co/datasets/takaoyamaoka/floodgate.hcpe">floodgate.hcpe</a></div></footer></main>
-<script>const tiers=[{"label":"入門","min":1001,"max":2500,"rate":800},{"label":"初級","min":501,"max":1000,"rate":1000},{"label":"中級","min":251,"max":500,"rate":1200},{"label":"上級","min":151,"max":250,"rate":1400},{"label":"有段","min":101,"max":150,"rate":1600},{"label":"達人","min":1,"max":100,"rate":1800}];
+<section id="home"><div class="brand"><h1>棋眼</h1><small>SHOGI EVALUATION</small></div><div class="ratingCard"><small>レーティング</small><strong id="homeRate">1000</strong><div class="metrics"><div><b id="total">0</b><small>回答数</small></div><div><b id="correct">0</b><small>正解数</small></div><div><b id="accuracy">—</b><small>正答率</small></div></div><div class="best">最高レート <b id="peak">1000</b></div></div><div class="difficulty"><label for="difficulty">難易度</label><select id="difficulty"><option value="auto">自動</option><option value="0">入門</option><option value="1">初級</option><option value="2">中級</option><option value="3">上級</option><option value="4">有段</option><option value="5">達人</option></select></div><button id="start" class="primary">対局開始</button><button id="historyButton" class="secondary">対戦履歴</button><button id="reset" class="reset">成績・履歴をリセット</button><div class="version">v4.0</div></section>
+<section id="game" hidden><header class="gameHeader"><button class="back" id="back" aria-label="トップへ戻る">‹</button><span class="miniBrand">棋眼</span><span class="gameRating" id="playRate" aria-label="レーティング">1000</span></header><div id="question" hidden><div class="panel"><div class="hand"><b aria-label="後手">△</b><div class="handList" id="whiteHand"></div></div><div class="coordinates"><span>9</span><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="boardArea"><div id="board" class="board" aria-label="将棋盤"></div><div class="ranks"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>七</span><span>八</span><span>九</span></div></div><div class="hand"><b aria-label="先手">▲</b><div class="handList" id="blackHand"></div></div></div><div class="choices" id="choices"></div><div id="result" hidden role="status" class="result"><span id="verdict"></span><span id="delta"></span><div id="sparks"></div></div></div><p id="status" role="status" hidden></p><button id="retry" class="secondary" hidden>再試行</button><button id="next" class="primary" hidden>次へ</button></section>
+<section id="history" hidden><header class="historyHeader"><button id="historyBack" class="back" aria-label="トップへ戻る">‹</button><h2>対戦履歴</h2></header><div id="historyList"></div></section>
+<dialog id="resetDialog"><h3>成績をリセットしますか？</h3><p>レートは1000に戻り、回答数・正解数・対戦履歴が削除されます。</p><div class="dialogButtons"><button id="cancelReset">戻る</button><button id="confirmReset">リセット</button></div></dialog>
+</main><!-- Position data: https://huggingface.co/datasets/takaoyamaoka/floodgate.hcpe ; source attribution retained in repository. --><script>
+const tiers=[{label:'入門',min:501,max:800},{label:'初級',min:351,max:500},{label:'中級',min:201,max:350},{label:'上級',min:101,max:200},{label:'有段',min:51,max:100},{label:'達人',min:1,max:50}];
+const files=[{"file":"black_0000_01.json","count":10000},{"file":"black_0000_02.json","count":10000},{"file":"black_0000_03.json","count":10000},{"file":"black_0000_04.json","count":10000},{"file":"black_0000_05.json","count":10000},{"file":"black_0000_06.json","count":10000},{"file":"black_0000_07.json","count":10000},{"file":"black_0000_08.json","count":10000},{"file":"black_0000_09.json","count":10000},{"file":"black_0000_10.json","count":10000},{"file":"black_0000_11.json","count":5254},{"file":"black_0100_01.json","count":10000},{"file":"black_0100_02.json","count":10000},{"file":"black_0100_03.json","count":10000},{"file":"black_0100_04.json","count":10000},{"file":"black_0100_05.json","count":10000},{"file":"black_0100_06.json","count":10000},{"file":"black_0100_07.json","count":3941},{"file":"black_0200_01.json","count":10000},{"file":"black_0200_02.json","count":10000},{"file":"black_0200_03.json","count":10000},{"file":"black_0200_04.json","count":10000},{"file":"black_0200_05.json","count":3875},{"file":"black_0300_01.json","count":10000},{"file":"black_0300_02.json","count":10000},{"file":"black_0300_03.json","count":10000},{"file":"black_0300_04.json","count":71},{"file":"black_0400_01.json","count":10000},{"file":"black_0400_02.json","count":10000},{"file":"black_0400_03.json","count":2500},{"file":"black_0500_01.json","count":10000},{"file":"black_0500_02.json","count":7959},{"file":"black_0600_01.json","count":10000},{"file":"black_0600_02.json","count":5069},{"file":"black_0700_01.json","count":10000},{"file":"black_0700_02.json","count":3136},{"file":"black_0800_01.json","count":10000},{"file":"black_0800_02.json","count":1181},{"file":"black_0900_01.json","count":9730},{"file":"black_1000_01.json","count":8872},{"file":"black_1100_01.json","count":8074},{"file":"black_1200_01.json","count":7352},{"file":"black_1300_01.json","count":6772},{"file":"black_1400_01.json","count":6411},{"file":"black_1500_01.json","count":5879},{"file":"black_1600_01.json","count":5522},{"file":"black_1700_01.json","count":5273},{"file":"black_1800_01.json","count":4929},{"file":"black_1900_01.json","count":4657},{"file":"black_2000_01.json","count":4391},{"file":"black_2100_01.json","count":4095},{"file":"black_2200_01.json","count":3885},{"file":"black_2300_01.json","count":3615},{"file":"black_2400_01.json","count":3324},{"file":"black_2500_01.json","count":3144},{"file":"black_2600_01.json","count":2796},{"file":"black_2700_01.json","count":2527},{"file":"black_2800_01.json","count":2222},{"file":"black_2900_01.json","count":1919},{"file":"black_3000_01.json","count":16}];
+const totalPositions=428391;
 function parseSfen(sfen){
   const parts=String(sfen).trim().split(/\s+/);
   if(parts.length<3||!['b','w'].includes(parts[1]))throw Error('SFENの手番が不正です');
@@ -40,177 +38,102 @@ function parseSfen(sfen){
   }
   return {board,hands,turn:parts[1]==='b'?'black':'white',move:Number(parts[3])||null};
 }
-function shuffle(a,rng=Math.random){for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function makeChoices(score,tier,rng=Math.random){
-  if(!Number.isInteger(score))throw Error('評価値が整数ではありません');
-  const pool=[];
-  for(let d=tier.min;d<=tier.max;d++){
-    if(Math.abs(score+d)<=Math.max(3000,Math.abs(score)))pool.push(score+d);
-    if(Math.abs(score-d)<=Math.max(3000,Math.abs(score)))pool.push(score-d);
-  }
-  if(!pool.length)throw Error('選択肢を生成できません');
-  const a=pool[Math.floor(rng()*pool.length)];
-  return shuffle([score,a],rng);
+ if(!Number.isInteger(score))throw Error('invalid score');
+ const delta=tier.min+Math.floor(rng()*(tier.max-tier.min+1));
+ // Symmetric sign; do not truncate at dataset limits, as that leaks the answer.
+ const decoy=score+(rng()<.5?-delta:delta);
+ return rng()<.5?[score,decoy]:[decoy,score];
 }
 function problemRating(score,options){
-  const d=options.filter(n=>n!==score).map(n=>Math.abs(n-score)).sort((a,b)=>a-b);
-  if(options.length!==2||d.length!==1||d[0]<=0||!Number.isFinite(d[0]))throw Error("選択肢の点差が不正です");
-  const effective=d[0];
-  return Math.max(600,Math.min(2000,Math.round(2000-1400*Math.log(Math.max(1,effective/20))/Math.log(2500/20))));
+ const d=Math.abs(options[0]-options[1]);
+ if(options.length!==2||!options.includes(score)||!Number.isFinite(d)||d<1)throw Error('invalid choices');
+ return Math.max(600,Math.min(2000,Math.round(2000-1400*Math.log(Math.max(1,d/10))/Math.log(800/10))));
 }
-function expectedAccuracy(rating,opponent){return .5+.5/(1+Math.pow(10,(opponent-rating)/400));}
-function nextRating(rating,opponent,correct){return Math.max(100,rating+32*((correct?1:0)-expectedAccuracy(rating,opponent)));}
-function validateQuestion(q){
-  if(!q||typeof q.sfen!=='string')throw Error('sfen がありません');
-  const pos=parseSfen(q.sfen);const score=q.eval_black??q.eval;
-  if(score===null||score===undefined||!Number.isInteger(Number(score)))throw Error('先手基準の評価値がありません');
-  return {q:{...q,eval_black:Number(score)},pos};
-}
+function expectedAccuracy(rating,opponent){return .5+.5/(1+10**((opponent-rating)/400));}
+function kFactor(total){return total<20?96:total<50?64:32;}
+function nextRating(rating,opponent,correct,total){return Math.max(100,rating+kFactor(total)*((correct?1:0)-expectedAccuracy(rating,opponent)));}
+function weightedFile(list,rng=Math.random){let r=rng()*list.reduce((n,f)=>n+f.count,0);for(const f of list){r-=f.count;if(r<0)return f;}return list.at(-1);}
+function validateQuestion(q){if(!q||typeof q.sfen!=='string'||!Number.isInteger(q.eval_black))throw Error('invalid question');const pos=parseSfen(q.sfen);if(pos.turn!=='black')throw Error('invalid turn');return {q,pos};}
+
+
 function boot(){
-  'use strict';
-  const $=id=>document.getElementById(id), fmt=n=>n>0?'+'+n:String(n);
-  const state={rating:1000,total:0,correct:0,streak:0,best:0};
-  try{const saved=JSON.parse(localStorage.getItem('kigan-v3')||'null');if(saved&&['rating','total','correct','streak','best'].every(k=>Number.isFinite(saved[k])))Object.assign(state,saved);}catch{}
-  let files=[],base='',local=null,current=null,busy=false,answered=false,cache=new Map(),missing=new Set(),batch=null,used=new Set();
-  const stats=()=>{ $('rate').textContent=Math.round(state.rating); $('record').textContent=state.total?state.correct+'/'+state.total+' 正解':'未挑戦';$('streak').textContent=state.streak+'連続';};
-  const note=(message)=>{$('status').textContent=message;};
-  const save=()=>{try{localStorage.setItem('kigan-v3',JSON.stringify(state));}catch{}};
-  const safeName=n=>typeof n==='string'&&/^(black|white)_\d{4,}_\d{2,}\.json$/.test(n);
-  const normalize=manifest=>{
-    if(!manifest||!Array.isArray(manifest.files))throw Error('index.json の files が見つかりません');
-    const result=manifest.files.map(x=>typeof x==='string'?{file:x,count:1}:x).filter(Boolean).map(x=>({...x,file:String(x.file||x.filename||x.path||'').split('/').pop(),count:Number(x.count??1)})).filter(x=>safeName(x.file)&&Number.isFinite(x.count)&&x.count>0).map(x=>({...x,turn:x.file.startsWith('black_')?'black':'white'}));
-    if(!result.length)throw Error('局面ファイルの索引が空です');return result;
-  };
-  async function jsonAt(url){const r=await fetch(url,{cache:'default'});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
-  async function init(){
-    // Discover the actual files committed to the repository, not merely manifest entries
-    // for files which may not have been uploaded yet.
-    let indexed=[],indexBase='';
-    for(const dir of ['data/','']){
-      try{indexed=normalize(await jsonAt(dir+'index.json'));indexBase=dir;break;}catch{}
-    }
-    try{
-      const tree=await jsonAt('https://api.github.com/repos/yuta-ara/shogi-quiz/git/trees/main?recursive=1');
-      const actual=(tree.tree||[]).filter(x=>x.type==='blob'&&/^(data\/)?(?:black|white)_\d{4,}_\d{2,}\.json$/.test(x.path));
-      if(actual.length){
-        const known=new Map(indexed.map(x=>[x.file,x]));
-        files=actual.map(x=>{const name=x.path.split('/').pop();return {...(known.get(name)||{count:1}),file:name,path:x.path,turn:name.startsWith('black_')?'black':'white'};});
-        base=indexBase;note('登録済みの問題ファイルを検出しました');return true;
-      }
-    }catch{}
-    if(indexed.length){files=indexed;base=indexBase;note('索引を読み込みました');return true;}
-    note('問題データがありません。下の「JSONファイルを選択」で、Macの data 内の black_*.json を直接選べば遊べます。公開版にはそのファイルをGitHubへコミットしてください。');
-    $('next').textContent='再試行';return false;
-  }
-  async function getFile(entry){
-    const name=entry.file;
-    if(cache.has(name))return cache.get(name);
-    let rows;
-    if(local){const f=local.get(name);if(!f)throw Error('未登録');rows=JSON.parse(await f.text());}
-    else{
-      let last;
-      for(const path of [...new Set([entry.path,...[base,'data/',''].map(dir=>dir+name)].filter(Boolean))]){
-        try{rows=await jsonAt(path);if(!Array.isArray(rows))throw Error('配列ではありません');break;}catch(e){last=e;rows=null;}
-      }
-      if(!rows)throw last||Error('ファイルなし');
-    }
-    if(!Array.isArray(rows)||!rows.length)throw Error('局面ファイルが空です');
-    if(cache.size>=3)cache.delete(cache.keys().next().value);
-    cache.set(name,rows);return rows;
-  }
-  function desiredTier(){
-    const selected=$('difficulty').value;
-    if(selected!=='auto')return tiers[Number(selected)]||tiers[2];
-    const estimate=t=>problemRating(0,[0,Math.round((t.min+t.max)/2)]);
-    const i=tiers.reduce((best,t,j)=>Math.abs(estimate(t)-state.rating)<Math.abs(estimate(tiers[best])-state.rating)?j:best,0);
-    const r=Math.random();return tiers[Math.max(0,Math.min(tiers.length-1,i+(r<.15?-1:r>.85?1:0)))];
-  }
-  function eligible(){
-    const side=$('side').value;
-    return files.filter(f=>(side==='all'||f.turn===side)&&!missing.has(f.file));
-  }
-  function draw(pos){
-    const board=$('board');board.replaceChildren();
-    for(const rank of pos.board)for(const piece of rank){
-      const cell=document.createElement('div');cell.className='cell';
-      if(piece){
-        const wrap=document.createElement('span');wrap.className='piece'+(piece.white?' white':'')+(piece.promoted?' promoted':'');
-        const label=document.createElement('span');label.className=piece.name.length>1?'small':'';label.textContent=piece.name;wrap.append(label);cell.append(wrap);
-      }board.append(cell);
-    }
-    $('whiteHand').textContent=pos.hands.white.join('　')||'なし';
-    $('blackHand').textContent=pos.hands.black.join('　')||'なし';
-    $('turn').textContent=pos.turn==='black'?'▲ 先手番':'△ 後手番';
-    $('whiteLabel').classList.toggle('active',pos.turn==='white');
-    $('blackLabel').classList.toggle('active',pos.turn==='black');
-  }
-  async function chooseQuestion(){
-    const candidates=eligible();
-    if(!candidates.length)throw Error('選択した手番の問題ファイルがありません。');
-    const pickRow=async(entry)=>{
-      const rows=await getFile(entry);
-      const start=Math.floor(Math.random()*rows.length);
-      for(let i=0;i<rows.length;i++){
-        const q=rows[(start+i)%rows.length];
-        const key=entry.file+':'+(q&&q.id!==undefined?q.id:q?.sfen);
-        if(used.has(key))continue;
-        try{const valid=validateQuestion(q);if(valid.pos.turn!==entry.turn)continue;used.add(key);if(used.size>20000){used.clear();used.add(key);}return valid;}catch{}
-      }return null;
-    };
-    // Pick a fresh random file each question rather than exposing a shared score band.
-    // Prefer random files. If only one side was uploaded, avoid repeatedly requesting absent files.
-    const order=shuffle(candidates.slice());
-    if($('side').value==='all'&&!local&&!cache.size){
-      const black=order.filter(f=>f.turn==='black'),white=order.filter(f=>f.turn==='white');
-      order.splice(0,order.length,...(Math.random()<.5?[...black,...white]:[...white.slice(0,1),...black,...white.slice(1)]));
-    }
-    for(const entry of order){
-      try{const q=await pickRow(entry);if(q){return q;}}
-      catch{missing.add(entry.file);}
-    }
-    if(used.size&&candidates.some(f=>!missing.has(f.file))){used.clear();batch=null;return chooseQuestion();}
-    throw Error('問題ファイルを読み込めません。GitHubにJSONをコミットするか、JSONファイルを直接選択してください。');
-  }
-  async function next(){
-    if(busy)return;
-    busy=true;answered=false;current=null;$('next').disabled=true;$('choices').replaceChildren();$('feedback').hidden=true;$('question').hidden=true;
-    $('side').disabled=true;$('difficulty').disabled=true;note('局面を読み込み中…');
-    try{
-      if(!files.length&&!await init())return;
-      const {q,pos}=await chooseQuestion();const tier=desiredTier(),options=makeChoices(q.eval_black,tier);
-      const opponent=problemRating(q.eval_black,options);
-      current={q,pos,tier,opponent};draw(pos);$('level').textContent=tier.label+' / 問題R'+opponent;$('question').hidden=false;
-      for(const score of options){const b=document.createElement('button');b.type='button';b.className='answer';b.textContent=fmt(score);b.dataset.score=String(score);b.addEventListener('click',()=>answer(score,b));$('choices').append(b);}
-      note('');$('next').textContent='次の問題';
-    }catch(e){note(e.message+' ローカルデータの選択、または再試行ができます。');$('next').textContent='再試行';}
-    finally{busy=false;$('next').disabled=!!current&&!answered;$('side').disabled=false;$('difficulty').disabled=false;}
-  }
-  function answer(score,button){
-    if(!current||answered)return;answered=true;
-    const {q,opponent}=current,correct=score===q.eval_black,old=state.rating;
-    state.rating=nextRating(old,opponent,correct);state.total++;state.correct+=Number(correct);state.streak=correct?state.streak+1:0;state.best=Math.max(state.best,state.streak);save();stats();
-    for(const b of $('choices').children){b.disabled=true;if(Number(b.dataset.score)===q.eval_black)b.classList.add('right');else if(b===button)b.classList.add('wrong');}
-    $('feedback').hidden=false;$('feedback').className=correct?'good':'bad';$('verdict').textContent=correct?'正解！':'不正解';
-    $('detail').textContent='AI評価値 '+fmt(q.eval_black)+'　誤差 '+Math.abs(score-q.eval_black)+'点　｜　期待正答率 '+Math.round(expectedAccuracy(old,opponent)*100)+'%';
-    $('delta').textContent='レート '+fmt(Math.round(state.rating)-Math.round(old));$('next').disabled=false;
-  }
-  $('next').addEventListener('click',()=>{if(!current||answered){if(!current){missing.clear();if(!local){files=[];batch=null;}}next();}});
-  $('side').addEventListener('change',()=>{batch=null;next();});
-  $('difficulty').addEventListener('change',()=>{batch=null;next();});
-  $('pick').addEventListener('click',()=>$('folder').click());
-  $('pickFiles').addEventListener('click',()=>$('jsonFiles').click());
-  const loadLocal=async e=>{
-    if(busy)return;const selected=Array.from(e.target.files||[]);if(!selected.length)return;
-    const map=new Map(selected.map(f=>[f.name,f]));
-    try{
-      let list;
-      if(map.has('index.json')){try{list=normalize(JSON.parse(await map.get('index.json').text())).filter(f=>map.has(f.file));}catch{}}
-      if(!list||!list.length)list=selected.filter(f=>safeName(f.name)).map(f=>({file:f.name,count:1,turn:f.name.startsWith('black_')?'black':'white'}));
-      if(!list.length)throw Error('選択したフォルダに局面JSONがありません');
-      local=map;files=list;cache.clear();missing.clear();used.clear();batch=null;$('side').value='all';await next();
-    }catch(err){note(err.message);}
-  };
-  $('folder').addEventListener('change',loadLocal);$('jsonFiles').addEventListener('change',loadLocal);
-  stats();next();
+const $=id=>document.getElementById(id),fmt=n=>n>0?'+'+n:String(n),KEY='kigan-v4',initial=()=>({rating:1000,total:0,correct:0,peak:1000,history:[]});
+let state=initial();try{const raw=JSON.parse(localStorage.getItem(KEY)||'null');if(raw&&Number.isFinite(raw.rating)&&Number.isInteger(raw.total)&&raw.total>=0&&Number.isInteger(raw.correct)&&raw.correct>=0&&raw.correct<=raw.total&&Array.isArray(raw.history))state={...initial(),...raw};}catch{}
+let current=null,busy=false,answered=false,epoch=0,cache=new Map(),used=new Set(),prefetch=null,audio=null;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));}catch{}};
+const show=name=>{for(const x of ['home','game','history'])$(x).hidden=x!==name;window.scrollTo(0,0);};
+function stats(){
+ $('homeRate').textContent=Math.round(state.rating);
+ $('playRate').textContent=Math.round(state.rating);
+ $('total').textContent=state.total.toLocaleString('ja-JP');
+ $('correct').textContent=state.correct.toLocaleString('ja-JP');
+ $('accuracy').textContent=state.total?Math.round(state.correct/state.total*100)+'%':'—';
+ $('peak').textContent=Math.round(state.peak);
 }
+function renderHistory(){
+ const list=$('historyList');list.replaceChildren();
+ if(!state.history.length){const p=document.createElement('p');p.className='empty';p.textContent='まだ対戦履歴がありません';list.append(p);return;}
+ for(const h of state.history.slice().reverse()){
+  const item=document.createElement('div');item.className='historyRow';
+  const badge=document.createElement('b');badge.className=h.correct?'positive':'negative';badge.textContent=h.correct?'○':'×';
+  const center=document.createElement('div');const title=document.createElement('strong');title.textContent=h.tier;const detail=document.createElement('small');detail.textContent=new Date(h.date).toLocaleString('ja-JP')+'　'+fmt(h.answer)+' / '+fmt(h.score);center.append(title,detail);
+  const right=document.createElement('div');right.className='historyRate';const d=document.createElement('b');d.className=h.delta>=0?'positive':'negative';d.textContent=fmt(h.delta);const r=document.createElement('small');r.textContent='R '+h.rating;right.append(d,r);item.append(badge,center,right);list.append(item);
+ }
+}
+function unlockAudio(){try{audio ||=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{});}catch{}}
+function sound(correct){if(!audio||audio.state!=='running')return;try{const now=audio.currentTime;for(const [i,hz] of (correct?[523.25,659.25,783.99]:[330,247]).entries()){const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.value=hz;gain.gain.setValueAtTime(.001,now+i*.075);gain.gain.exponentialRampToValueAtTime(.06,now+i*.075+.014);gain.gain.exponentialRampToValueAtTime(.001,now+i*.075+.17);osc.connect(gain);gain.connect(audio.destination);osc.start(now+i*.075);osc.stop(now+i*.075+.18);}}catch{}}
+function feedbackEffect(correct){const e=$('result');e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop');if(correct&&!reduced){const host=$('sparks');host.replaceChildren();for(let i=0;i<14;i++){const s=document.createElement('i');s.style.setProperty('--dx',Math.cos(i*2.4)*(55+i*5)+'px');s.style.setProperty('--dy',Math.sin(i*2.4)*(55+i*5)+'px');s.style.setProperty('--rot',i*47+'deg');s.style.background=i%2?'#bca05b':'#4b9473';host.append(s);}setTimeout(()=>host.replaceChildren(),700);}}
+function tier(){const v=$('difficulty').value;if(v!=='auto')return tiers[Number(v)]||tiers[0];const t=tiers.reduce((best,t)=>Math.abs(problemRating(0,[0,Math.round((t.min+t.max)/2)])-state.rating)<Math.abs(problemRating(0,[0,Math.round((best.min+best.max)/2)])-state.rating)?t:best,tiers[0]);return t;}
+async function getFile(f){
+ if(cache.has(f.file)){const rows=cache.get(f.file);cache.delete(f.file);cache.set(f.file,rows);return rows;}
+ const response=await fetch('data/'+f.file,{cache:'default'});if(!response.ok)throw Error('HTTP '+response.status);
+ const rows=await response.json();if(!Array.isArray(rows)||!rows.length)throw Error('empty file');cache.set(f.file,rows);while(cache.size>4)cache.delete(cache.keys().next().value);return rows;
+}
+async function choose(){
+ let remaining=files.slice(),lastError;
+ for(let attempt=0;attempt<Math.min(8,files.length)&&remaining.length;attempt++){
+  const f=weightedFile(remaining);remaining=remaining.filter(x=>x!==f);
+  try{const rows=await getFile(f),start=Math.floor(Math.random()*rows.length);
+   for(let i=0;i<rows.length;i++){const q=rows[(start+i)%rows.length],key=q?.sfen;if(!key||used.has(key))continue;try{return validateQuestion(q);}catch{}}
+  }catch(e){lastError=e;}
+ }
+ throw Error(lastError?'通信または問題データを確認してください':'未出題の問題が見つかりません');
+}
+function draw(pos){const board=$('board');board.replaceChildren();for(const rank of pos.board)for(const piece of rank){const cell=document.createElement('div');cell.className='cell';if(piece){const p=document.createElement('span');p.className='piece'+(piece.white?' white':'')+(piece.promoted?' promoted':'');const t=document.createElement('span');t.className=piece.name.length>1?'small':'';t.textContent=piece.name;p.append(t);cell.append(p);}board.append(cell);}
+ for(const side of ['white','black']){const hand=$(side+'Hand');hand.replaceChildren();for(const item of pos.hands[side]){const chip=document.createElement('span');chip.className='handPiece';chip.textContent=item;hand.append(chip);}if(!pos.hands[side].length){const dash=document.createElement('span');dash.className='noHand';dash.textContent='—';hand.append(dash);}}
+}
+function prime(){prefetch=choose().catch(()=>null);}
+async function next(){
+ if(busy)return;busy=true;const token=++epoch;current=null;answered=false;$('next').hidden=true;$('choices').replaceChildren();$('result').hidden=true;$('question').hidden=true;$('status').hidden=false;$('status').textContent='読み込み中…';$('retry').hidden=true;
+ try{let v=prefetch?await prefetch:null;prefetch=null;if(!v||used.has(v.q.sfen))v=await choose();if(token!==epoch)return;
+  used.add(v.q.sfen);if(used.size>30000){used.clear();used.add(v.q.sfen);}
+  const t=tier(),options=makeChoices(v.q.eval_black,t),opponent=problemRating(v.q.eval_black,options);
+  current={...v,t,opponent};draw(v.pos);
+  for(const value of options){const button=document.createElement('button');button.className='answer';button.textContent=fmt(value);button.dataset.score=String(value);button.onclick=()=>answer(value,button);$('choices').append(button);}
+  $('status').hidden=true;$('question').hidden=false;prime();
+ }catch(e){if(token!==epoch)return;$('status').textContent='問題を読み込めませんでした';$('retry').hidden=false;}
+ finally{if(token===epoch)busy=false;}
+}
+function answer(value,button){
+ if(!current||answered)return;answered=true;unlockAudio();
+ const {q,t,opponent}=current,correct=value===q.eval_black,old=Math.round(state.rating);
+ state.rating=nextRating(state.rating,opponent,correct,state.total);state.total++;state.correct+=Number(correct);state.peak=Math.max(state.peak,state.rating);
+ const delta=Math.round(state.rating)-old;
+ state.history.push({date:Date.now(),tier:t.label,correct,answer:value,score:q.eval_black,rating:Math.round(state.rating),delta});if(state.history.length>2000)state.history.splice(0,state.history.length-2000);save();stats();
+ for(const b of $('choices').children){b.disabled=true;if(Number(b.dataset.score)===q.eval_black)b.classList.add('right');else if(b===button)b.classList.add('wrong');}
+ const r=$('result');r.hidden=false;r.className=correct?'result good':'result bad';$('verdict').textContent=correct?'正解':'不正解';$('delta').textContent=fmt(delta);$('next').hidden=false;sound(correct);feedbackEffect(correct);
+}
+$('start').onclick=()=>{unlockAudio();show('game');next();};
+$('next').onclick=next;$('retry').onclick=next;
+$('back').onclick=()=>{epoch++;busy=false;current=null;show('home');stats();};
+$('historyButton').onclick=()=>{renderHistory();show('history');};
+$('historyBack').onclick=()=>{stats();show('home');};
+$('reset').onclick=()=>{$('resetDialog').showModal();};
+$('cancelReset').onclick=()=>$('resetDialog').close();
+$('confirmReset').onclick=()=>{state=initial();used.clear();prefetch=null;save();stats();renderHistory();$('resetDialog').close();};
+stats();show('home');prime();
+}
+
 boot();</script></body></html>
