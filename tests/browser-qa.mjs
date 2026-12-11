@@ -25,8 +25,9 @@ try{
   const browser=await engine.launch({headless:true});
   try{
    for(const width of [320,360,375,390,430]){
-    const page=await browser.newPage({viewport:{width,height:780},hasTouch:true,isMobile:true});
+    const page=await browser.newPage({viewport:{width,height:width===320?568:780},hasTouch:true,isMobile:true});
     const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+    const fits=async(selector)=>{const rects=await page.locator(selector).evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return {name:n.id||n.className,x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:innerWidth,h:window.visualViewport?.height||innerHeight};}));assert.ok(rects.every(r=>r.x>=-2&&r.y>=-2&&r.right<=r.w+2&&r.bottom<=r.h+2),JSON.stringify(rects));};
     await page.goto(url);await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-home.png',fullPage:true});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','その他モード','設定']);
@@ -49,9 +50,9 @@ try{
     await page.locator('#pieceTheme').selectOption('double');
     if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
-    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();
+    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();
     await page.locator('#choices button').first().waitFor();
-    assert.equal(await page.locator('#choices button').count(),2);
+    assert.equal(await page.locator('#choices button').count(),2);await fits('#boards .boardCard,#choices button');
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'馬'}).count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -63,7 +64,7 @@ try{
     assert.equal(await page.locator('#result').isVisible(),false);
     await page.mouse.move(board.x+board.width*.7,board.y+board.height/2);
     await page.mouse.down();await page.mouse.move(board.x+board.width*.2,board.y+board.height/2,{steps:8});await page.mouse.up();
-    await page.locator('#result').waitFor();await page.locator('#hold').click();
+    await page.locator('#result').waitFor();await page.locator('#hold').click();await fits('#boards .boardCard,#result,#hold');
     await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-result.png',fullPage:true});
     const result=await page.locator('#delta').innerText();
     assert.match(result,/評価値/);await page.waitForTimeout(1800);
@@ -86,7 +87,7 @@ try{
      page.on('dialog',dialog=>dialog.accept());
      await page.locator('#back').click();
      await page.getByRole('button',{name:/絶対感覚/}).click();
-     const slots=page.locator('.exactKeySlot'),keys=page.locator('.exactKeyNum');await slots.first().waitFor();assert.equal(await slots.count(),4);assert.equal(await keys.count(),10);
+     const slots=page.locator('.exactKeySlot'),keys=page.locator('.exactKeyNum');await slots.first().waitFor();assert.equal(await slots.count(),4);assert.equal(await keys.count(),10);await fits('#boards .boardCard,.exactKeySlot,.exactKeyNum,.exactKeyActions button');
      await keys.nth(4).click();assert.equal(await page.getByRole('button',{name:'判定',exact:true}).isDisabled(),true);
      await slots.nth(0).click();await keys.nth(1).click();await keys.nth(2).click();await keys.nth(2).click();await keys.nth(0).click();
      assert.deepEqual(await slots.allTextContents(),['1','2','2','0']);
