@@ -50,7 +50,13 @@ async function startPick(s,env,picker,now){const hand=await deal(env,s.used);s.r
 function pick(s,c,now){s.question=c;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
 async function answer(s,env,side,now){
  const q=s.question,i=1-s.picker,correct=side===(q.eval>0?"black":"white");
- s.scores[i]+=correct?q.points:0;s.last={round:s.round,player:i,correct,side,eval:q.eval,points:correct?q.points:0,sfen:q.sfen};
+ s.scores[i]+=correct?q.points:0;s.last={round:s.round,player:i,correct,side,eval:q.eval,points:correct?q.points:0,sfen:q.sfen,reason:side===null?"answer_timeout":"answer"};
+ if(s.scores[i]>=GOAL){finish(s,i,"goal");return;}
+ await startPick(s,env,i,now);
+}
+async function pickTimeout(s,env,now){
+ const i=1-s.picker,points=Math.max(0,...s.hand.map(c=>c.points));
+ s.scores[i]+=points;s.last={round:s.round,player:i,correct:null,points,reason:"pick_timeout"};
  if(s.scores[i]>=GOAL){finish(s,i,"goal");return;}
  await startPick(s,env,i,now);
 }
@@ -95,7 +101,7 @@ export class BattleRoom {
    else if(s.players.length===2){
     const a=now-s.players[0].seen>GRACE,b=now-s.players[1].seen>GRACE;
     if(a||b)finish(s,a&&b?null:a?1:0,"disconnect");
-    else if(s.phase==="pick"&&now>=s.deadline)pick(s,s.hand[rand(s.hand.length)],now);
+    else if(s.phase==="pick"&&now>=s.deadline)await pickTimeout(s,this.env,now);
     else if(s.phase==="answer"&&now>=s.deadline)await answer(s,this.env,null,now);
    }
   }
