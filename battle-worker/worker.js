@@ -1,6 +1,13 @@
 // Server-authoritative room state. No answer or hand leaks to the other player.
 const GOAL=10000, PICK_MS=20000, ANSWER_MS=15000, GRACE=20000, WAIT_MS=300000;
-const bands=[[[2400,2900],300],[[1200,2300],750],[[500,1100],1200],[[200,400],1850],[[0,100],2800]];
+const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
+// Absolute AI evaluation difference is a difficulty proxy, not measured player accuracy.
+export function pointsFor(score){
+ const a=Math.abs(score),anchors=[[1,3000],[10,2900],[50,2700],[100,2400],[300,1800],[600,1300],[1200,800],[2400,350],[3000,150]];
+ if(a<=1)return 3000;
+ for(let i=1;i<anchors.length;i++){const [x,y]=anchors[i-1],[u,v]=anchors[i];if(a<=u)return Math.round((y+(v-y)*(a-x)/(u-x))/10)*10;}
+ return 150;
+}
 const cache=new Map();
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
@@ -20,12 +27,15 @@ async function rows(env,bin){
  return cache.get(url);
 }
 async function deal(env,used){
- const hand=await Promise.all(bands.map(async ([range,points])=>{
+ const choices=Array.from({length:5},()=>bands[rand(bands.length)]);
+ const hand=[];
+ for(const range of choices){
   const bin=range[0]+100*rand((range[1]-range[0])/100+1);
   const a=await rows(env,bin);const start=rand(a.length);
-  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&q.eval_black!==0&&typeof q.sfen==="string"&&!used.includes(q.id))return {card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,points};}
-  throw Error("問題が不足しています");
- }));
+  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&q.eval_black!==0&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,points:pointsFor(q.eval_black)});break;}}
+  if(hand.length===0)throw Error("問題が不足しています");
+ }
+ if(hand.length!==5)throw Error("問題が不足しています");
  for(let i=hand.length-1;i>0;i--){const j=rand(i+1);[hand[i],hand[j]]=[hand[j],hand[i]];}
  return hand;
 }
@@ -49,7 +59,7 @@ export class BattleRoom {
  async handle(req){
   const url=new URL(req.url),action=url.pathname.slice(1),token=tokenOf(req),now=Date.now();
   if(!validToken(token))return fail("認証が無効です",401);
-  const body=req.method==="POST"?await req.json():{};
+  const raw=req.method==="POST"?await req.text():"";if(raw.length>4096)return fail("Request too large",413);const body=raw?JSON.parse(raw):{};
   if(action==="match"){
    const pending=await this.ctx.storage.get("queue");
    if(pending&&now-pending.at<WAIT_MS){
