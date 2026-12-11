@@ -14,6 +14,7 @@ const rows=Array.from({length:180},(_,i)=>{
 });
 const server=createServer(async(req,res)=>{
  if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
+ if(req.url==='/assets/music/boss-audio.js'){try{res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.startsWith('/data/')){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(rows));}
  else{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html);}
 });
@@ -30,8 +31,23 @@ try{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','その他モード','設定']);
     await page.locator('#versusMock').click();await page.getByRole('heading',{name:'準備中です'}).waitFor();await page.locator('#mockClose').click();
+    if(width===375){
+     assert.equal(await page.evaluate(()=>window.ShogiBossAudio.tracks.length),24);
+     await page.evaluate(()=>{const base=window.ShogiBossAudio,log=window.audioQA=[];window.ShogiBossAudio={...base,playTrack(ctx,id,options){const handle=base.playTrack(ctx,id,options);log.push(['track',id]);return {stop(){log.push(['stop',id]);handle.stop();},setVolume(v){log.push(['volume',v]);handle.setVolume(v);}};},playEffect(ctx,id,options){log.push(['fx',id]);return base.playEffect(ctx,id,options);}};});
+     await page.locator('#otherModes').click();
+     const modes=[['棋力認定戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['AI完全一致',['judgment','eternal_mate','impossible_king']],['生き残り戦',['zero_mercy','final_crown','abyss']],['一瞬の棋眼',['demon_board','checkmate_storm','dragon_king']],['形勢判断',['one_move','final_shogun','fate_general']]];
+     for(const [label,tracks] of modes){
+      await page.getByRole('button',{name:new RegExp(label)}).click();await page.locator('#confirmStart').click();
+      await page.waitForFunction(ids=>window.audioQA.some(x=>x[0]==='track'&&ids.includes(x[1])),tracks);
+      const track=await page.evaluate(()=>window.audioQA.filter(x=>x[0]==='track').at(-1)[1]);assert.ok(tracks.includes(track));
+      await page.locator('#back').click();
+      assert.ok(await page.evaluate(id=>window.audioQA.some(x=>x[0]==='stop'&&x[1]===id),track));
+     }
+     await page.locator('#modeBack').click();assert.ok(await page.evaluate(()=>window.audioQA.some(x=>x[0]==='fx'&&x[1]==='boss_appear')));
+    }
     await page.locator('#aboutBtn').click();
     await page.locator('#pieceTheme').selectOption('double');
+    if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
     await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/棋力認定戦/}).click();await page.locator('#confirmStart').click();
     await page.locator('#choices button').first().waitFor();
