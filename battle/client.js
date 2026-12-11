@@ -1,0 +1,74 @@
+// Keep online duel separate from solo records and screens.
+const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
+const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
+const read=()=>{try{return JSON.parse(sessionStorage.getItem(STORE)||"{}")}catch{return {}}};
+let saved=read(),token=saved.token||crypto.randomUUID(),room=saved.room||"",endpoint=localStorage.getItem("kigan-battle-endpoint")||DEFAULT_ENDPOINT,state=null,clockOffset=0,selected=0,renderKey="",busy=false,pollTimer=null,polling=false,generation=0;
+const persist=()=>sessionStorage.setItem(STORE,JSON.stringify({token,room}));
+const message=t=>$("status").textContent=t;
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+function normalize(v){const u=new URL(v);if(u.protocol!=="https:"&&!(u.protocol==="http:"&&["localhost","127.0.0.1"].includes(u.hostname)))throw Error("HTTPS URLを入力してください");return u.origin;}
+function setConnection(t){$("connection").textContent=t;}
+async function api(path,body,method="POST"){
+ if(!endpoint)throw Error("対戦サーバーの接続設定が必要です");
+ const r=await fetch(endpoint+path,{method,headers:{Authorization:"Bearer "+token,...(method==="POST"?{"Content-Type":"application/json"}:{})},body:method==="POST"?JSON.stringify(body||{}):undefined,cache:"no-store",signal:AbortSignal.timeout(12000)});
+ const data=await r.json();if(!r.ok){if(data.state)apply(data.state);throw Error(data.error||"通信エラー");}return data;
+}
+function lobby(){generation++;clearTimeout(pollTimer);state=null;renderKey="";busy=false;polling=false;$("lobby").hidden=false;$("battle").hidden=true;$("quit").hidden=true;$("resume").hidden=!room;message("");}
+function battle(){generation++;clearTimeout(pollTimer);renderKey="";state=null;$("lobby").hidden=true;$("battle").hidden=false;$("quit").hidden=false;poll();}
+async function poll(){
+ const gen=generation;if(polling)return;polling=true;
+ try{const s=await api("/rooms/"+room+"/state",null,"GET");if(gen!==generation||busy)return;apply(s);message("");}
+ catch(e){if(gen!==generation)return;message("再接続中："+e.message);}
+ finally{if(gen===generation){polling=false;if(state?.phase!=="end")pollTimer=setTimeout(poll,1100);}}
+}
+function showRoom(id){room=id;persist();battle();}
+async function start(action){
+ if(busy)return;busy=true;message("");try{
+ const r=action==="join"?await api("/rooms/"+$("code").value.trim().toLowerCase()+"/join"):await api(action==="match"?"/match":"/rooms");
+ showRoom(r.room);
+ }catch(e){message(e.message);}finally{busy=false;}
+}
+$("random").onclick=()=>start("match");$("create").onclick=()=>start("create");$("join").onclick=()=>{if(!/^[a-f0-9]{12}$/i.test($("code").value.trim()))return message("12文字のルームコードを入力");start("join");};
+$("resume").onclick=()=>battle();
+$("endpoint").value=endpoint;$("saveEndpoint").onclick=async()=>{try{endpoint=normalize($("endpoint").value.trim());const r=await fetch(endpoint+"/health",{signal:AbortSignal.timeout(8000)});if(!r.ok||!(await r.json()).ok)throw Error("対戦サーバーではありません");localStorage.setItem("kigan-battle-endpoint",endpoint);setConnection("接続確認済み");message("");}catch(e){message(e.message);}};
+setConnection(endpoint?"対戦サーバー設定済み":"対戦サーバー未設定・Cloudflare接続後に利用できます");
+$("quit").onclick=async()=>{if(state?.phase!=="end"&&!confirm("対戦から退出しますか？"))return;try{if(state?.phase!=="end")await api("/rooms/"+room+"/leave");}catch(e){message(e.message);return;}room="";persist();lobby();};
+$("homeLink").onclick=e=>{if(!$("battle").hidden&&state?.phase!=="end"&&!confirm("ホームに戻りますか？ 20秒以内なら復帰可能です。"))e.preventDefault();};
+const names={P:"歩",L:"香",N:"桂",S:"銀",G:"金",B:"角",R:"飛",K:"玉","+P":"と","+L":"杏","+N":"圭","+S":"全","+B":"馬","+R":"龍"};
+function board(sfen){
+ const [layout,turn,hand]=sfen.split(" "),wrap=el("div","boardWrap"),hands={black:[],white:[]};
+ for(const t of hand.match(/\d*[RBGSNLPrbgsnlp]/g)||[]){const p=t.slice(-1),n=t.slice(0,-1);hands[p===p.toUpperCase()?"black":"white"].push(names[p.toUpperCase()]+(n?"×"+n:""));}
+ const handEl=side=>{const h=el("div","hands");h.append(el("b","",side==="black"?"▲":"△"),el("span","",hands[side].join("　")||"—"));return h;};
+ wrap.append(handEl("white"));const coords=el("div","coords");for(let n=9;n;n--)coords.append(el("span","",n));wrap.append(coords);const row=el("div","boardRow"),grid=el("div","board");grid.setAttribute("aria-label","将棋盤");
+ for(const rank of layout.split("/"))for(let i=0;i<rank.length;i++){let p=rank[i];if(/[1-9]/.test(p)){for(let j=0;j<Number(p);j++)grid.append(el("div","cell"));continue;}if(p==="+")p+=rank[++i];const cell=el("div","cell"),white=p===p.toLowerCase(),piece=el("span","piece"+(white?" white":"")+(p[0]==="+"?" promoted":""),white&&p==="k"?"王":names[p.toUpperCase()]);cell.append(piece);grid.append(cell);}
+ const ranks=el("div","ranks");for(const ch of "一二三四五六七八九")ranks.append(el("span","",ch));row.append(grid,ranks);wrap.append(row,handEl("black"));return wrap;
+}
+const isOwn=s=>s.picker===s.me;
+function apply(s){if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();$("mine").textContent=s.scores[s.me].toLocaleString();$("theirs").textContent=s.scores[1-s.me].toLocaleString();$("mybar").style.width=Math.min(100,s.scores[s.me]/100)+"%";$("theirbar").style.width=Math.min(100,s.scores[1-s.me]/100)+"%";
+ if(s.last){const l=s.last,f=$("feedback");f.className="feedback "+(l.correct?"good":"bad");f.textContent=(l.player===s.me?"あなた":"相手")+(l.correct?" 正解 ＋"+l.points.toLocaleString()+"pt":" 不正解")+" ／ 評価値 "+(l.eval>0?"+":"")+l.eval;}
+ const key=[s.phase,s.round,s.picker,s.winner].join(":");if(key!==renderKey){renderKey=key;selected=0;render();}tick();
+}
+function tick(){if(!state)return;const remain=state.deadline?Math.max(0,state.deadline-Date.now()-clockOffset):0;$("clock").textContent=state.phase==="end"||state.phase==="wait"?"":Math.ceil(remain/1000)+"秒";$("timebar").style.width=(state.phase==="pick"?Math.min(100,remain/200):state.phase==="answer"?Math.min(100,remain/150):0)+"%";if(state.peerRemaining!=null&&state.peerRemaining<13000&&state.phase!=="end")message("相手の再接続待ち");}setInterval(tick,150);
+function gesture(stage,kind,commit){
+ let g=null;const reset=()=>{g=null;stage.classList.remove("dragging");stage.style.transform="";};
+ stage.addEventListener("pointerdown",e=>{if(busy||!e.isPrimary||e.button!==0)return;g={x:e.clientX,y:e.clientY,id:e.pointerId};stage.setPointerCapture(e.pointerId);stage.classList.add("dragging");});
+ stage.addEventListener("pointermove",e=>{if(!g||g.id!==e.pointerId)return;let dx=e.clientX-g.x,dy=e.clientY-g.y;stage.style.transform=kind==="pick"?"translateY("+Math.min(0,dy*.65)+"px) scale(.98)":"translateX("+dx*.65+"px) rotate("+dx*.035+"deg)";});
+ stage.addEventListener("pointerup",e=>{if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;reset();if(kind==="pick"&&dy<-50&&Math.abs(dy)>Math.abs(dx)*1.1)commit();else if(kind==="answer"&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.15)commit(dx<0?"black":"white");});
+ stage.addEventListener("pointercancel",reset);stage.addEventListener("lostpointercapture",reset);
+}
+async function action(kind,value,stage){
+ if(busy||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");stage.style.transform=kind==="pick"?"translateY(-70vh) scale(.3)":value==="black"?"translateX(-100vw) rotate(-15deg)":"translateX(100vw) rotate(15deg)";stage.style.opacity="0";
+ try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value}:{round,side:value});await new Promise(resolve=>setTimeout(resolve,280));if(gen===generation)apply(s);}
+ catch(e){if(gen===generation){stage.classList.remove("flying");stage.style.transform="";stage.style.opacity="";message(e.message);}}finally{if(gen===generation)busy=false;}
+}
+function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
+function render(){
+ const s=state,a=$("arena");a.replaceChildren();if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const w=wait("挑戦者を待つ","友達にこのコードを共有");w.append(el("div","roomCode",s.room));const b=el("button","primary","コードをコピー");b.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);b.textContent="コピー済み";}catch{message("コードを手動でコピーしてください");}};w.append(b);a.append(w);return;}
+ if(s.phase==="end"){$("phase").textContent="対局終了";const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",({goal:"10,000点到達",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"})[s.reason]||"");w.firstChild.className="win";const b=el("button","primary","ロビーに戻る");b.onclick=()=>{room="";persist();lobby();};w.append(b);a.append(w);return;}
+ if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
+ if(s.phase==="answer"&&!isOwn(s)){$("phase").textContent="形勢を見抜け";const q=s.question,h=el("div","cardHead");h.append(el("span","","正解で獲得"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));const buttons=el("div","actions"),left=el("button","","← 先手有利"),right=el("button","","後手有利 →");left.onclick=()=>action("answer","black",stage);right.onclick=()=>action("answer","white",stage);buttons.append(left,right);gesture(stage,"answer",side=>action("answer",side,stage));a.append(h,stage,el("p","hint","局面を左右にスワイプ"),buttons);return;}
+ $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";a.append(wait(s.phase==="pick"?"相手が手札を選択中":"相手が形勢を判断中",s.phase==="pick"?"次の局面が届くまでお待ちください":"回答結果を待っています"));
+ if(s.phase==="answer"&&s.question)a.append(board(s.question.sfen));
+}
+function renderHand(){const a=$("arena"),q=state.hand[selected];a.replaceChildren();if(!q){a.append(wait("手札を準備中",""));return;}const h=el("div","cardHead");h.append(el("span","",(q.eval>0?"先手 +":"後手 −")+Math.abs(q.eval)+" ｜ 評価値"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));const rail=el("div","handrail");state.hand.forEach((c,i)=>{const b=el("button",i===selected?"selected":"");b.setAttribute("aria-label","カード "+(i+1)+"、"+c.points+"点");b.append(el("strong","",c.points.toLocaleString()),el("small","",c.eval>0?"+"+c.eval:String(c.eval)));b.onclick=()=>{if(busy)return;selected=i;renderHand();};rail.append(b);});const b=el("button","primary send","↑ この局面を出題");b.onclick=()=>action("pick",q.card,stage);a.append(h,stage,el("p","hint","上に弾いて相手に出題"),rail,b);}
+persist();lobby();
