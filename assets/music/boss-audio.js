@@ -33,7 +33,7 @@ const definitions=[
 ["final_crown","最後の八冠","rock",180,50,[0,7,12,10,8,7,3,5,6,7,12,15,14,12,11,7],[0,8,3,5,6,8,10,7]]
 ];
 const tracks=Object.freeze(definitions.map(([id,title,style,bpm,key,motif,roots])=>Object.freeze({id,title,style,bpm,key,motif:Object.freeze(motif),roots:Object.freeze(roots),seconds:64*60/bpm})));
-const fxNames=Object.freeze({boss_appear:"ボス降臨",phase_two:"第二形態",check:"王手",checkmate:"詰み",critical:"会心の一手",shockwave:"衝撃波",dragon_roar:"竜王の咆哮",sword:"斬撃",thunder:"雷撃",dark_charge:"闇の蓄積",power_up:"覚醒",victory:"勝利",defeat:"敗北",rank_up:"昇段",crown:"戴冠",time_alarm:"秒読み警告",counter:"反撃",impact:"重撃",seal:"封印",perfect:"完全一致",danger:"危険",final_blow:"とどめ",gate:"門の開放",reversal:"逆転"});
+const fxNames=Object.freeze({answer_correct:"正解チャイム",answer_wrong:"不正解ブザー",boss_appear:"ボス降臨",phase_two:"第二形態",check:"王手",checkmate:"詰み",critical:"会心の一手",shockwave:"衝撃波",dragon_roar:"竜王の咆哮",sword:"斬撃",thunder:"雷撃",dark_charge:"闇の蓄積",power_up:"覚醒",victory:"勝利",defeat:"敗北",rank_up:"昇段",crown:"戴冠",time_alarm:"秒読み警告",counter:"反撃",impact:"重撃",seal:"封印",perfect:"完全一致",danger:"危険",final_blow:"とどめ",gate:"門の開放",reversal:"逆転"});
 const hz=n=>440*2**((n-69)/12);
 function score(id){
  const d=tracks.find(x=>x.id===id);if(!d)throw new Error("Unknown track: "+id);
@@ -78,6 +78,8 @@ function effectScore(id){
  const sweep=(t,len,from,to,vol=.22)=>{add("sweep",t,len,vol,from,{end:to});add("whoosh",t,len,vol*.65,0);};
  const phrase=(notes,t=0,step=.105,type="brass",vol=.19)=>notes.forEach((n,i)=>add(type,t+i*step,step*2.2,vol,n));
  switch(id){
+ case "answer_correct":add("bell",0,.36,.34,84);add("bell",.19,.58,.37,79);break;
+ case "answer_wrong":add("buzzer",0,.21,.29,42);add("buzzer",.26,.39,.29,39);break;
  case "boss_appear":sweep(0,.95,35,76);hit(.95);phrase([38,45,50,53],.96,.16);break;
  case "phase_two":sweep(0,.66,40,90);hit(.64);hit(.92,.36);phrase([48,54,60,66,72],.7,.09,"guitar");break;
  case "check":phrase([60,66],0,.09,"brass");hit(.08,.2);break;
@@ -127,6 +129,8 @@ function voice(ctx,out,e,at,active){
  case "bass":osc("triangle",e.n,.66,0,e.end??null);osc("sine",e.n-12,.34,0,e.end==null?null:e.end-12);break;
  case "chipbass":osc("square",e.n,.40);osc("triangle",e.n-12,.60);break;
  case "chip":osc("square",e.n,.72);osc("triangle",e.n+12,.28);break;
+ case "bell":osc("sine",e.n,.78);osc("sine",e.n+12,.16);osc("sine",e.n+19,.06);break;
+ case "buzzer":osc("triangle",e.n,.64);osc("square",e.n,.23);osc("sine",e.n-12,.13);break;
  case "pluck":osc("triangle",e.n,.7);osc("sine",e.n+12,.23);osc("sine",e.n+19,.07);break;
  case "guitar":osc("sawtooth",e.n,.45,-8);osc("sawtooth",e.n,.35,8);osc("triangle",e.n+7,.2);break;
  case "brass":osc("sawtooth",e.n,.50);osc("triangle",e.n,.38,6);osc("sine",e.n+12,.12);break;
