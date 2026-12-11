@@ -13,7 +13,8 @@ const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control
 const fail=(message,status=400)=>json({error:message},status);
 const rand=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
 const validToken=t=>typeof t==="string"&&/^[a-f0-9-]{36}$/i.test(t);
-const validRoom=r=>typeof r==="string"&&/^[a-f0-9]{12}$/.test(r);
+const validCode=r=>typeof r==="string"&&/^\d{4}$/.test(r);
+const validRoom=r=>typeof r==="string"&&(validCode(r)||/^[a-f0-9]{12}$/.test(r));
 const roomId=()=>crypto.randomUUID().replaceAll("-","").slice(0,12);
 const tokenOf=r=>r.headers.get("Authorization")?.replace(/^Bearer /,"");
 const roomStub=(env,id)=>env.ROOMS.get(env.ROOMS.idFromName(id));
@@ -74,15 +75,18 @@ export class BattleRoom {
   }
   let s=await this.ctx.storage.get("state");
   if(action==="create"){
-   if(s){if(s.players[0].token===token)return json(view(s,0,now));return fail("ルーム使用済み",409);}
    if(!validRoom(body.room))return fail("無効なルーム");
+   if(s){
+    const reusable=validCode(body.room)&&(s.phase==="end"||(s.phase==="wait"&&(now>=s.deadline||now-s.players[0].seen>GRACE))||(s.players.length===2&&s.players.every(p=>now-p.seen>GRACE)));
+    if(!reusable){if(s.players[0].token===token&&s.phase==="wait")return json(view(s,0,now));return fail("このパスワードは使用中です。別の4桁を入力してください",409);}
+   }
    s={room:body.room,players:[{token,seen:now}],scores:[0,0],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
    await this.ctx.storage.put("state",s);return json(view(s,0,now));
   }
   if(!s)return fail("ルームがありません",404);
   let i=s.players.findIndex(p=>p.token===token);
   if(action==="join"&&i<0){
-   if(s.phase!=="wait"||s.players.length!==1||now>s.deadline||now-s.players[0].seen>GRACE)return fail("満員または期限切れ",409);
+   if(s.phase!=="wait"||s.players.length!==1||now>=s.deadline||now-s.players[0].seen>GRACE)return fail("部屋が満員か、待機時間が終了しています",409);
    s.players.push({token,seen:now});i=1;await startPick(s,this.env,rand(2),now);s.players[0].seen=Date.now();s.players[1].seen=Date.now();
   }
   if(i<0)return fail("参加者ではありません",403);
@@ -115,10 +119,14 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
-  else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){const room=roomId();res=await roomStub(env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room})});}
+  else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
+   const raw=await req.text();let body;try{body=raw?JSON.parse(raw):{};}catch{return new Response(JSON.stringify({error:"無効なリクエスト"}),{status:400,headers:{...cors,"Content-Type":"application/json"}});}
+   if(!body||!validCode(body.code))res=fail("好きな数字4桁を入力してください");
+   else{const room=body.code;res=await roomStub(env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room})});}
+  }
   else if(p[0]==="rooms"&&validRoom(p[1])&&p.length===3&&((p[2]==="state"&&req.method==="GET")||(["join","pick","answer","leave"].includes(p[2])&&req.method==="POST")))res=await roomStub(env,p[1]).fetch("https://room/"+p[2],{method:req.method,headers:{Authorization:"Bearer "+token},body:req.method==="POST"?await req.text():undefined});
   else res=fail("Not found",404);
   const h=new Headers(res.headers);for(const [k,v] of Object.entries(cors))h.set(k,v);return new Response(res.body,{status:res.status,headers:h});
