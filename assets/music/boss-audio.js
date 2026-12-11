@@ -79,7 +79,7 @@ function effectScore(id){
  const phrase=(notes,t=0,step=.105,type="brass",vol=.19)=>notes.forEach((n,i)=>add(type,t+i*step,step*2.2,vol,n));
  switch(id){
  case "answer_correct":add("bell",0,.36,.34,84);add("bell",.19,.58,.37,79);break;
- case "answer_wrong":add("buzzer",0,.21,.29,42);add("buzzer",.26,.39,.29,39);break;
+ case "answer_wrong":add("buzzer",0,.24,.72,52);add("buzzer",.31,.43,.78,49);break;
  case "boss_appear":sweep(0,.95,35,76);hit(.95);phrase([38,45,50,53],.96,.16);break;
  case "phase_two":sweep(0,.66,40,90);hit(.64);hit(.92,.36);phrase([48,54,60,66,72],.7,.09,"guitar");break;
  case "check":phrase([60,66],0,.09,"brass");hit(.08,.2);break;
@@ -114,7 +114,7 @@ function voice(ctx,out,e,at,active){
  const end=at+e.len, g=ctx.createGain();g.connect(out);
  const floor=.00001, attack=Math.min(e.len*.2,["strings","choir"].includes(e.type)?.09:.012);
  g.gain.setValueAtTime(floor,at);g.gain.exponentialRampToValueAtTime(Math.max(floor,e.vol),at+attack);
- g.gain.exponentialRampToValueAtTime(floor,end);
+ if(e.type==="buzzer"){g.gain.setValueAtTime(Math.max(floor,e.vol),end-.055);g.gain.exponentialRampToValueAtTime(floor,end);}else g.gain.exponentialRampToValueAtTime(floor,end);
  const nodes=[];
  const osc=(wave,n,weight=1,detune=0,to=null)=>{const o=ctx.createOscillator(),v=ctx.createGain();o.type=wave;o.frequency.setValueAtTime(Math.max(16,hz(n)),at);if(to!==null)o.frequency.exponentialRampToValueAtTime(Math.max(16,hz(to)),end);o.detune.value=detune;v.gain.value=weight;o.connect(v);v.connect(g);nodes.push(o);};
  const ns=(type,f,q=1)=>{const s=ctx.createBufferSource(),filt=ctx.createBiquadFilter();s.buffer=noise(ctx);filt.type=type;filt.frequency.value=Math.min(ctx.sampleRate*.45,f);filt.Q.value=q;s.connect(filt);filt.connect(g);nodes.push(s);};
@@ -130,7 +130,7 @@ function voice(ctx,out,e,at,active){
  case "chipbass":osc("square",e.n,.40);osc("triangle",e.n-12,.60);break;
  case "chip":osc("square",e.n,.72);osc("triangle",e.n+12,.28);break;
  case "bell":osc("sine",e.n,.78);osc("sine",e.n+12,.16);osc("sine",e.n+19,.06);break;
- case "buzzer":osc("triangle",e.n,.64);osc("square",e.n,.23);osc("sine",e.n-12,.13);break;
+ case "buzzer":osc("square",e.n,.44);osc("triangle",e.n,.30);osc("sawtooth",e.n+12,.18);osc("sine",e.n+19,.08);break;
  case "pluck":osc("triangle",e.n,.7);osc("sine",e.n+12,.23);osc("sine",e.n+19,.07);break;
  case "guitar":osc("sawtooth",e.n,.45,-8);osc("sawtooth",e.n,.35,8);osc("triangle",e.n+7,.2);break;
  case "brass":osc("sawtooth",e.n,.50);osc("triangle",e.n,.38,6);osc("sine",e.n+12,.12);break;

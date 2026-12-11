@@ -42,6 +42,45 @@ header a{font-size:18px}header h1{font-size:clamp(23px,6vw,29px)}.quit{font-size
 @media(max-height:620px){.duelMenu{gap:8px;padding-bottom:2px}.duelMenu button{min-height:52px;font-size:25px}.duelMenu #resume{min-height:42px}.scoreboard small{font-size:13px}.turnline h2{font-size:19px}.turnline strong{font-size:20px}.cardHead{font-size:15px}.handrail button small{font-size:12px}}
 main.keyboard-open #lobby{display:flex;padding:5px}main.keyboard-open #lobby .friendPanel{padding:6px}main.keyboard-open #lobby .friendPanel h2{font-size:20px}main.keyboard-open #lobby .friendPanel label{font-size:14px}main.keyboard-open #lobby .roomInput{height:42px;font-size:28px}main.keyboard-open #lobby .friendActions button{min-height:42px;font-size:18px}
 @media(min-width:700px) and (min-aspect-ratio:1/1){#lobby .duelArt{background-size:cover;background-position:center 25%}.duelMenu,#lobby .friendPanel{width:min(100%,410px);margin-inline:auto}}
+
+/* Same palette and piece styles as solo play, from local settings. */
+body{--boardFill:#e9ddc1;--gridColor:#807461;--edgeColor:#92846d;--boardShadow:none;--pieceFill:#fff4d6;--pieceBorder:#aa9976;--pieceInk:#302d27;--promotedInk:#9b2929}
+body[data-board="ivory"]{--boardFill:#e9e7df;--gridColor:#8e8a81;--edgeColor:#aaa69b}
+body[data-board="wood"]{--boardFill:repeating-linear-gradient(94deg,#a86b2f0c 0 1px,transparent 1px 7px),linear-gradient(120deg,#efd2a0,#d8ae77);--gridColor:#8a6946;--edgeColor:#9a7346;--boardShadow:0 3px 0 #a57943}
+body[data-board="dark"]{--boardFill:#354740;--gridColor:#74857c;--edgeColor:#66786b}
+body[data-pieces="modern"]{--pieceFill:#f7f7f2;--pieceBorder:#878d84;--pieceInk:#26332c}
+body[data-pieces="double"]{--pieceFill:#f5e5bd;--pieceBorder:#b6a079}
+.boardWrap{background:var(--boardFill);border-color:var(--edgeColor);box-shadow:var(--boardShadow);color:var(--pieceInk)}
+body[data-board="dark"] .boardWrap{color:#e6e8dc}
+.board{background:var(--boardFill);border-color:var(--edgeColor);box-shadow:var(--boardShadow)}
+.cell{border-color:var(--gridColor)}
+.piece{position:relative;isolation:isolate;background:var(--pieceBorder);padding:0;color:var(--pieceInk);font-size:inherit;overflow:hidden}
+.piece:before{content:"";position:absolute;inset:1px;background:var(--pieceFill);clip-path:polygon(50% 0,84% 14%,99% 100%,1% 100%,16% 14%);z-index:-1}
+.piece .glyph{display:grid;place-items:center;font:750 46cqw/.98 var(--serif);max-width:76%;max-height:78%;transform:translateY(8%);color:var(--pieceInk)}
+.piece .glyph.two{font-size:29cqw;line-height:.94;transform:translateY(5%)}.piece .glyph>span{display:block;line-height:inherit}
+.piece.promoted .glyph{color:var(--promotedInk)}body[data-pieces="modern"] .piece .glyph{font-family:system-ui,sans-serif}
+.heldList{display:flex;flex:1;gap:2px;flex-wrap:wrap;min-width:0;align-items:center}.hands .heldPiece{background:var(--pieceFill);border:1px solid var(--pieceBorder);color:var(--pieceInk);font:750 clamp(10px,3.6cqw,15px)/1.15 var(--serif);white-space:nowrap;padding:0 2px}.hands .noHand{font-size:12px}.boardWrap{width:min(100%,410px,max(100px,calc(100cqh - 68px)))}
+.actions .blackAnswer{color:#e4f5ff;background:linear-gradient(125deg,#174973,#0b233e);border-color:#70c7ff;box-shadow:inset 0 0 0 2px #122e4e,inset 0 0 0 3px #4b94ca,0 2px #090e09}
+.actions .whiteAnswer{color:#ffe7d4;background:linear-gradient(125deg,#7a2a24,#3d1315);border-color:#ff986f;box-shadow:inset 0 0 0 2px #431719,inset 0 0 0 3px #c86a48,0 2px #090e09}
+.blackSide{color:#83caff}.whiteSide{color:#ff9a85}
+/* Fireballs: projected out toward the opponent or in toward the viewer. */
+main{position:relative}#attackFx{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:12;--fire:#3498ff;--hot:#b8ecff;--edge:#164bdf}
+#attackFx[data-side="white"]{--fire:#ff4926;--hot:#ffe5a5;--edge:#ab2315}
+.spellOrb{position:absolute;left:0;top:0;width:var(--orb);height:var(--orb);border-radius:50%;background:radial-gradient(circle at 44% 40%,#fff 0 8%,var(--hot) 23%,var(--fire) 52%,var(--edge) 70%,transparent 76%);box-shadow:0 0 12px var(--fire),0 0 24px var(--fire);opacity:0;animation:spellFly var(--duration) var(--delay) cubic-bezier(.27,.12,.72,.94) forwards;will-change:transform}
+.spellOrb:before{content:"";position:absolute;inset:4% 40% 4% -160%;border-radius:80% 45% 45% 80%;background:linear-gradient(90deg,transparent,var(--edge),var(--fire),var(--hot));transform:rotate(var(--angle));transform-origin:84% 50%;filter:blur(2px);z-index:-1}
+.spellOrb:after{content:"";position:absolute;inset:-18%;border:2px solid var(--hot);border-radius:50%;opacity:.45;filter:blur(2px)}
+@keyframes spellFly{0%{transform:translate(var(--sx),var(--sy)) translate(-50%,-50%) scale(var(--start-scale));opacity:0}12%{opacity:1}52%{transform:translate(var(--mx),var(--my)) translate(-50%,-50%) scale(1);opacity:1}94%{opacity:1}100%{transform:translate(var(--ex),var(--ey)) translate(-50%,-50%) scale(var(--end-scale));opacity:0}}
+.spellBlast,.spellRing{position:absolute;width:var(--blast);height:var(--blast);border-radius:50%;transform:translate(-50%,-50%) scale(.2);opacity:0}
+.spellBlast{background:radial-gradient(circle,#fff 0 7%,var(--hot) 16%,var(--fire) 43%,var(--edge) 58%,transparent 72%);animation:spellBurst .52s ease-out forwards;filter:blur(1px)}
+.spellBlast.massive{animation-duration:.85s;background:radial-gradient(circle,#fff 0 9%,var(--hot) 20%,var(--fire) 39%,var(--edge) 56%,transparent 73%);box-shadow:0 0 45px var(--fire)}
+.spellRing{border:4px solid var(--hot);box-shadow:0 0 18px var(--fire),inset 0 0 18px var(--fire);animation:spellRing .7s ease-out forwards}
+.spellSpark{position:absolute;width:var(--spark);height:var(--spark);border-radius:50%;background:var(--hot);box-shadow:0 0 9px var(--fire);animation:spellSpark .64s ease-out forwards}
+@keyframes spellBurst{0%{opacity:.55;transform:translate(-50%,-50%) scale(.25)}25%{opacity:.9;transform:translate(-50%,-50%) scale(.85)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}}
+@keyframes spellRing{0%{opacity:.8;transform:translate(-50%,-50%) scale(.2)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}
+@keyframes spellSpark{0%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+.scoreboard.hitSelf .self,.scoreboard.hitOther .opponent{animation:hitScore .45s ease-out}
+@keyframes hitScore{0%,100%{transform:none}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.spellBlast{animation:none!important;opacity:.38;transform:translate(-50%,-50%) scale(.65)}.spellRing{animation:none!important;opacity:.5;transform:translate(-50%,-50%) scale(.65)}}
 </style></head><body><main><header><a href="../index.html" id="homeLink">‹ 棋眼</a><h1>対戦モード</h1><button id="quit" class="quit" hidden>退出</button></header>
 <section id="lobby" aria-label="対戦メニュー"><div class="duelArt" aria-hidden="true"></div><div class="duelMenu" id="duelMenu"><button id="friend" class="primary">友達対戦</button><button id="random">ランダム対戦</button><button id="resume" hidden>対戦に復帰</button></div><div class="friendPanel" id="friendPanel" hidden><h2>友達対戦</h2><label for="code">好きな4桁のパスワード</label><input class="field roomInput" id="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" aria-label="4桁のパスワード" autocomplete="off"><div class="friendActions"><button id="create">部屋を作る</button><button id="join">部屋に入る</button></div></div></section>
-<section id="battle" hidden><div class="scoreboard" id="scoreboard"><div class="self"><span class="portrait" aria-hidden="true"></span><div class="scoreInfo"><small>あなた</small><strong id="mine">0</strong><div class="meter"><i id="mybar"></i></div></div></div><div class="vs">VS</div><div class="opponent"><span class="portrait" aria-hidden="true"></span><div class="scoreInfo"><small>相手</small><strong id="theirs">0</strong><div class="meter"><i id="theirbar"></i></div></div></div></div><div class="turnline"><h2 id="phase">対戦相手待ち</h2><strong id="clock"></strong></div><div class="timebar"><i id="timebar"></i></div><div class="feedback" id="feedback" aria-live="polite"></div><div class="arena" id="arena"></div></section><p class="status" id="status" role="status"></p></main><script src="../assets/music/boss-audio.js?v=10.3"></script><script type="module" src="client.js?v=10.6"></script></body></html>
+<section id="battle" hidden><div class="scoreboard" id="scoreboard"><div class="self"><span class="portrait" aria-hidden="true"></span><div class="scoreInfo"><small>あなた</small><strong id="mine">0</strong><div class="meter"><i id="mybar"></i></div></div></div><div class="vs">VS</div><div class="opponent"><span class="portrait" aria-hidden="true"></span><div class="scoreInfo"><small>相手</small><strong id="theirs">0</strong><div class="meter"><i id="theirbar"></i></div></div></div></div><div class="turnline"><h2 id="phase">対戦相手待ち</h2><strong id="clock"></strong></div><div class="timebar"><i id="timebar"></i></div><div class="feedback" id="feedback" aria-live="polite"></div><div class="arena" id="arena"></div></section><div id="attackFx" aria-hidden="true"></div><p class="status" id="status" role="status"></p></main><script src="../assets/music/boss-audio.js?v=10.7"></script><script type="module" src="client.js?v=10.7"></script></body></html>
