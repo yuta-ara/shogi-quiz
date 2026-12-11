@@ -47,7 +47,7 @@ const names={P:"歩",L:"香",N:"桂",S:"銀",G:"金",B:"角",R:"飛",K:"玉","+P
 function board(sfen){
  const [layout,turn,hand]=sfen.split(" "),wrap=el("div","boardWrap"),hands={black:[],white:[]};
  for(const t of hand.match(/\d*[RBGSNLPrbgsnlp]/g)||[]){const p=t.slice(-1),n=t.slice(0,-1);hands[p===p.toUpperCase()?"black":"white"].push(names[p.toUpperCase()]+(n?"×"+n:""));}
- const handEl=side=>{const h=el("div","hands");h.append(el("b","",side==="black"?"▲":"△"),el("span","",hands[side].join("　")||"—"));return h;};
+ const handEl=side=>{const h=el("div","hands");h.append(el("b","",side==="black"?"▲":"△"),el("span","",hands[side].join(" ")||"—"));return h;};
  wrap.append(handEl("white"));const coords=el("div","coords");for(let n=9;n;n--)coords.append(el("span","",n));wrap.append(coords);const row=el("div","boardRow"),grid=el("div","board");grid.setAttribute("aria-label","将棋盤");
  for(const rank of layout.split("/"))for(let i=0;i<rank.length;i++){let p=rank[i];if(/[1-9]/.test(p)){for(let j=0;j<Number(p);j++)grid.append(el("div","cell"));continue;}if(p==="+")p+=rank[++i];const cell=el("div","cell"),white=p===p.toLowerCase(),piece=el("span","piece"+(white?" white":"")+(p[0]==="+"?" promoted":""),white&&p==="k"?"王":names[p.toUpperCase()]);cell.append(piece);grid.append(cell);}
  const ranks=el("div","ranks");for(const ch of "一二三四五六七八九")ranks.append(el("span","",ch));row.append(grid,ranks);wrap.append(row,handEl("black"));return wrap;
@@ -67,7 +67,7 @@ function gesture(stage,kind,commit){
  stage.addEventListener("pointerdown",e=>{if(busy||!e.isPrimary||e.button!==0)return;g={x:e.clientX,y:e.clientY,id:e.pointerId};stage.setPointerCapture(e.pointerId);stage.classList.add("dragging");});
  stage.addEventListener("pointermove",e=>{if(!g||g.id!==e.pointerId)return;let dx=e.clientX-g.x,dy=e.clientY-g.y;stage.style.transform=kind==="pick"?"translateY("+Math.min(0,dy*.65)+"px) scale(.98)":"translateX("+dx*.65+"px) rotate("+dx*.035+"deg)";});
  stage.addEventListener("pointerup",e=>{if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;reset();if(kind==="pick"&&dy<-50&&Math.abs(dy)>Math.abs(dx)*1.1)commit();else if(kind==="answer"&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.15)commit(dx<0?"black":"white");});
- stage.addEventListener("pointercancel",reset);stage.addEventListener("lostpointercapture",reset);
+ stage.addEventListener("pointercancel",reset);stage.addEventListener("lostpointercapture",()=>{if(g)reset();});
 }
 async function action(kind,value,stage){
  if(busy||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");stage.style.transform=kind==="pick"?"translateY(-70vh) scale(.3)":value==="black"?"translateX(-100vw) rotate(-15deg)":"translateX(100vw) rotate(15deg)";stage.style.opacity="0";
