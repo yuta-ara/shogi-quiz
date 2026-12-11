@@ -1,0 +1,18 @@
+[
+{"id":28684,"sfen":"l5rgl/2+S2k3/p2ppp1+Bp/7p1/P1p6/8P/1P1PPSP2/2G+n1s3/L2KG1rNL b BGNsn5p 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":6836,"best_move":"6i6h","result_raw":1,"result":"black_win"},
+{"id":110981,"sfen":"l1r5l/5ppk1/p2gpsnp1/2P1P1PRp/P2NBP3/1P1+s5/8P/1G7/L1K5L b 2GSN5Pbsn 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":19092,"best_move":"3d3c+","result_raw":1,"result":"black_win"},
+{"id":111784,"sfen":"6gnl/2g2k3/4ppp+P1/1l1p4p/2PS1Psp1/2BS2S2/1P1PP1P1+b/2+pR1G2+r/1+l2KN2P b Ngnl3p 1","turn":"black","eval_raw":-3000,"eval_black":-3000,"best_move16":6717,"best_move":"6h7h","result_raw":2,"result":"white_win"},
+{"id":128659,"sfen":"l+B5nl/6k2/4sp3/p1P3Pgp/5s1p1/1ppP4P/P3+pPp2/1PGK4R/L7L b RBGS2N2Pgsnp 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":6698,"best_move":"6h5g","result_raw":1,"result":"black_win"},
+{"id":172093,"sfen":"1n1g3+Pl/1Rbkn1R2/4pp3/3p3S1/l2n3+bP/pPP2n2L/3PP4/PSGK5/L2S5 b GS7Pg 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":10817,"best_move":"S*8c","result_raw":1,"result":"black_win"},
+{"id":173979,"sfen":"ln2s2n1/1r5k1/p2pG1g2/7Pl/2nBps2p/1P1P1p3/P1NS1s3/2GB3R1/L2K4L b 3Pg6p 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":17931,"best_move":"2d2c+","result_raw":1,"result":"black_win"},
+{"id":184027,"sfen":"ln6+P/1ks1+N4/p2g1pspp/2ppp4/P8/LPS3S2/2KP+b2PP/2G2+p1r1/1N6L b RGNLbg4p 1","turn":"black","eval_raw":-3000,"eval_black":-3000,"best_move16":11035,"best_move":"R*4a","result_raw":2,"result":"white_win"},
+{"id":194577,"sfen":"R3g1g1l/2s1k4/1p1pppn1p/2pbl4/1+R1N1b3/3PP4/3GSPPPP/2L1K1GS1/2s4NL b N6p 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":25680,"best_move":"9a9i+","result_raw":1,"result":"black_win"},
+{"id":223840,"sfen":"+L1g5+B/3rk4/2p1p4/p2p1G3/3bN3p/PPP1P4/2SP+n2PP/1KGL+s+r3/LN7 b GS5Psnlp 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":10781,"best_move":"S*4c","result_raw":1,"result":"black_win"},
+{"id":261980,"sfen":"3g3n1/R2l2kg1/2p2p1p1/4p1p2/3p1+bn1p/6P2/1L3LBSP/3P1S3/5SKNL b RGgsn8p 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":4255,"best_move":"4g4e","result_raw":1,"result":"black_win"},
+{"id":384721,"sfen":"5R2l/l1gk5/3s1+S1p1/1pppp2g1/1n2n2Np/pSPPB4/1P3s3/PKG2+p3/LNB4RL b Pg5p 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":5279,"best_move":"5f4e","result_raw":1,"result":"black_win"},
+{"id":480589,"sfen":"1+B5nl/9/n4p1p1/p2pl1s1p/1p1s1kp2/P1P6/1PGPPP1PP/2+R1pg+r2/LNKG4+b b SLgsn2p 1","turn":"black","eval_raw":-3000,"eval_black":-3000,"best_move16":6578,"best_move":"6g6f","result_raw":2,"result":"white_win"},
+{"id":687549,"sfen":"4ks1gl/3p1s3/4p1+Bpp/6p1n/p1p+lPP1P1/5GP1+R/6S1P/7K1/1r6L b 2GSNL6Pb2n 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":2581,"best_move":"3c3d","result_raw":1,"result":"black_win"},
+{"id":695767,"sfen":"1+L6l/R1s1g1g2/2k2p1pp/p1pn5/3PPbsP1/2P3p1P/1P3S3/rNG1KG3/8L b B2N5Pslp 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":10663,"best_move":"N*5d","result_raw":1,"result":"black_win"},
+{"id":767140,"sfen":"lr1p1B2l/2k1g1+N2/p1n1g2+R1/3sp3p/Ppp2Pp2/2P1g3P/1PG6/2K6/LN6L b BSN4P2s2p 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":10809,"best_move":"S*7d","result_raw":1,"result":"black_win"},
+{"id":809656,"sfen":"7nl/1pn2rsk1/4S2p1/2+P1pP3/2P5p/G1GP2+p2/K1Nb4P/p8/4P2+bL b R2GS2L6Psn 1","turn":"black","eval_raw":3000,"eval_black":3000,"best_move16":21276,"best_move":"5c4b+","result_raw":1,"result":"black_win"}
+]
