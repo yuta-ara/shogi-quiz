@@ -1,12 +1,12 @@
-# 棋眼・オンライン対戦（Cloudflare接続準備版）
+# 棋眼・オンライン対戦
 
 ## 起動
 1. CloudflareのWorkersプロジェクトを新規作成。既存の企業ウォーズとは別のWorkerとして配置する。
-2. GitHubのこのリポジトリを接続し、デプロイするブランチを指定。Workerのルートディレクトリは battle-worker、デプロイコマンドは npx wrangler deploy。wrangler.toml の ROOM binding と SQLite Durable Object migration を使用する。
+2. GitHubのこのリポジトリを接続し、本番ブランチ main を指定。Workerのルートディレクトリは battle-worker、デプロイコマンドは npx wrangler deploy。wrangler.toml の ROOM binding と SQLite Durable Object migration を使用する。
    CLI の場合: cd battle-worker && npx wrangler login && npx wrangler deploy
 3. GitHub Pages の data/ が公開されていることを確認。別のホストなら wrangler.toml の DATA_BASE（末尾 / 必須）を変更。フロント側の配信オリジンも ALLOWED_ORIGINS に追加する。
-4. デプロイ後に Worker URL の /health が {"ok":true} を返すことを確認。
-5. フロントの battle/ へ進み「接続設定」で Worker の HTTPS URL を保存。全利用者向けには battle/client.js の DEFAULT_ENDPOINT をそのURLに設定してからフロントを公開する。
+4. デプロイ後に Worker URL の /health が {"ok":true,"roomCodeDigits":4} を返すことを確認。
+5. battle/client.js の DEFAULT_ENDPOINT に本番 Worker URL を指定する。公開画面に接続設定は表示しない。
 6. 別ブラウザまたは別端末で、友達対戦とランダム対戦を確認する。
 
 ## 仕様
@@ -19,5 +19,5 @@
 ## 公開前の確認
 - WorkerとDurable Objectの実デプロイ・二端末の実通信・実機ジェスチャー・負荷試験は未実施。
 - 公開中の問題データには評価値が含まれるため、熟練者の外部検索による不正を完全には防止できない。競技運用には非公開の問題プール、レート制限、濫用防止、対戦統計に基づく得点調整が必要。
-- 接続情報はブラウザ単位で設定できる。ログイン不要、対戦トークンはセッションストレージに保存。サーバーはポーリングで同期し、Workerの利用枠・リクエスト数は実運用で確認する。
-- 既存ゲームのmainへのマージは行っていない。
+- 本番の接続先はソースコードで管理する。ログイン不要、対戦トークンはセッションストレージに保存。サーバーはポーリングで同期し、Workerの利用枠・リクエスト数は実運用で確認する。
+- main の battle-worker/worker.js が更新されたら Worker も再デプロイする。友達対戦は任意の4桁（先頭0も可）で作成・入室する。
