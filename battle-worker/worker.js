@@ -41,32 +41,36 @@ async function deal(env,used){
  return hand;
 }
 const publicCard=c=>({card:c.card,sfen:c.sfen,points:c.points});
+const MAX_PHOTO=120000;
+function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MAX_PHOTO||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v))return false;try{const b=atob(v.slice(23));return b.length>4&&b.charCodeAt(0)===255&&b.charCodeAt(1)===216&&b.charCodeAt(b.length-2)===255&&b.charCodeAt(b.length-1)===217;}catch{return false;}}
+function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
  const own=s.phase==="pick"&&s.picker===i;
- return {room:s.room,me:i,phase:s.phase,picker:s.picker,scores:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval})):[],question:s.phase==="answer"&&s.question?publicCard(s.question):null,last:s.last??null,peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ return {room:s.room,me:i,phase:s.phase,picker:s.picker,scores:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval})):[],question:s.phase==="answer"&&s.question?publicCard(s.question):null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
 async function startPick(s,env,picker,now){const hand=await deal(env,s.used);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.phase="pick";s.deadline=Date.now()+PICK_MS;}
 function pick(s,c,now){s.question=c;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
 async function answer(s,env,side,now){
  const q=s.question,i=1-s.picker,correct=side===(q.eval>0?"black":"white");
- s.scores[i]+=correct?q.points:0;s.last={round:s.round,player:i,correct,side,eval:q.eval,points:correct?q.points:0,sfen:q.sfen,reason:side===null?"answer_timeout":"answer"};
+ s.scores[i]+=correct?q.points:0;recordResult(s,{round:s.round,player:i,correct,side,eval:q.eval,points:correct?q.points:0,sfen:q.sfen,reason:side===null?"answer_timeout":"answer"});
  if(s.scores[i]>=GOAL){finish(s,i,"goal");return;}
  await startPick(s,env,i,now);
 }
 async function pickTimeout(s,env,now){
  const i=1-s.picker,points=Math.max(0,...s.hand.map(c=>c.points));
- s.scores[i]+=points;s.last={round:s.round,player:i,correct:null,points,reason:"pick_timeout"};
+ s.scores[i]+=points;recordResult(s,{round:s.round,player:i,correct:null,points,reason:"pick_timeout"});
  if(s.scores[i]>=GOAL){finish(s,i,"goal");return;}
  await startPick(s,env,i,now);
 }
 export class BattleRoom {
  constructor(ctx,env){this.ctx=ctx;this.env=env;this.tail=Promise.resolve();}
  fetch(req){const task=this.tail.then(()=>this.handle(req));this.tail=task.catch(()=>{});return task.catch(e=>fail(e.message||"サーバーエラー",503));}
+ async alarm(){const task=this.tail.then(async()=>{const s=await this.ctx.storage.get("state");if(!s)return;if(s.phase!=="end"&&s.players.some(p=>Date.now()-p.seen<GRACE)){await this.ctx.storage.setAlarm(Date.now()+15*60*1000);return;}for(const p of s.players){delete p.photo;delete p.photoVersion;}await this.ctx.storage.put("state",s);});this.tail=task.catch(()=>{});return task;}
  async handle(req){
   const url=new URL(req.url),action=url.pathname.slice(1),token=tokenOf(req),now=Date.now();
   if(!validToken(token))return fail("認証が無効です",401);
-  const raw=req.method==="POST"?await req.text():"";if(raw.length>4096)return fail("Request too large",413);const body=raw?JSON.parse(raw):{};
+  const raw=req.method==="POST"?await req.text():"";if(raw.length>(action==="profile"?MAX_PHOTO+256:4096))return fail("Request too large",413);const body=raw?JSON.parse(raw):{};
   if(action==="match"){
    const pending=await this.ctx.storage.get("queue");
    if(pending&&now-pending.at<WAIT_MS){
@@ -96,6 +100,8 @@ export class BattleRoom {
    s.players.push({token,seen:now});i=1;await startPick(s,this.env,rand(2),now);s.players[0].seen=Date.now();s.players[1].seen=Date.now();
   }
   if(i<0)return fail("参加者ではありません",403);
+  if(action==="peer-profile"){const p=s.players[1-i];return json({version:p?.photoVersion||"",photo:p?.photo||""});}
+  if(action==="profile"){if(s.phase==="end")return fail("対局終了",409);if(!validPhoto(body.photo))return fail("画像形式が無効です",400);const p=s.players[i];if((p.photo||"")!==body.photo){p.photo=body.photo;p.photoVersion=body.photo?crypto.randomUUID():"";await this.ctx.storage.put("state",s);if(body.photo)await this.ctx.storage.setAlarm(Date.now()+15*60*1000);}return json({ok:true});}
   if(s.phase!=="end"){
    if(s.phase==="wait"&&now>=s.deadline)finish(s,null,"expired");
    else if(s.players.length===2){
@@ -114,7 +120,7 @@ export class BattleRoom {
    else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&["black","white"].includes(body.side))await answer(s,this.env,body.side,Date.now());
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
-  await this.ctx.storage.put("state",s);return error?json({error,state:view(s,i,Date.now())},409):json(view(s,i,Date.now()));
+  await this.ctx.storage.put("state",s);if(s.phase==="end"&&s.players.some(p=>p.photo)){const alarm=await this.ctx.storage.getAlarm();if(alarm===null||alarm>Date.now()+5*60*1000)await this.ctx.storage.setAlarm(Date.now()+5*60*1000);}return error?json({error,state:view(s,i,Date.now())},409):json(view(s,i,Date.now()));
  }
 }
 export default {async fetch(req,env){
@@ -125,7 +131,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
@@ -133,7 +139,7 @@ export default {async fetch(req,env){
    if(!body||!validCode(body.code))res=fail("好きな数字4桁を入力してください");
    else{const room=body.code;res=await roomStub(env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room})});}
   }
-  else if(p[0]==="rooms"&&validRoom(p[1])&&p.length===3&&((p[2]==="state"&&req.method==="GET")||(["join","pick","answer","leave"].includes(p[2])&&req.method==="POST")))res=await roomStub(env,p[1]).fetch("https://room/"+p[2],{method:req.method,headers:{Authorization:"Bearer "+token},body:req.method==="POST"?await req.text():undefined});
+  else if(p[0]==="rooms"&&validRoom(p[1])&&p.length===3&&((["state","peer-profile"].includes(p[2])&&req.method==="GET")||(["join","pick","answer","leave","profile"].includes(p[2])&&req.method==="POST")))res=await roomStub(env,p[1]).fetch("https://room/"+p[2],{method:req.method,headers:{Authorization:"Bearer "+token},body:req.method==="POST"?await req.text():undefined});
   else res=fail("Not found",404);
   const h=new Headers(res.headers);for(const [k,v] of Object.entries(cors))h.set(k,v);return new Response(res.body,{status:res.status,headers:h});
  }catch(e){return new Response(JSON.stringify({error:"サーバー通信エラー"}),{status:503,headers:{...cors,"Content-Type":"application/json"}});}
