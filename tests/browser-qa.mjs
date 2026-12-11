@@ -60,7 +60,38 @@ try{
     await page.locator('#choices button').first().waitFor();
     assert.deepEqual(await page.locator('#choices button').allTextContents(),['先手','後手']);
     await page.locator('#choices button').first().click();await page.locator('#result').waitFor();
-    assert.match(await page.locator('#delta').innerText(),/^[+-]\d+$/);
+    assert.match(await page.locator('#delta').innerText(),/^[+-]\d+ ／ \+\d+ pt$/);
+    if(width===375){
+     const helpers=await page.evaluate(()=>({side:[1,100,101,300,301,600,601,1200,1201].map(sidePoints),score:modeValue('survival',{correct:3,points:900}),flash:modeValue('flash',{correct:2,points:400}),exact:modeValue('exact',{n:2,error:51}),speed:modeValue('speed',{correct:7})}));
+     assert.deepEqual(helpers,{side:[1000,1000,700,700,400,400,200,200,100],score:900,flash:400,exact:26,speed:7});
+     page.on('dialog',dialog=>dialog.accept());
+     await page.locator('#back').click();
+     await page.getByRole('button',{name:/AI完全一致/}).click();await page.locator('#confirmStart').click();
+     const wheels=page.getByRole('spinbutton');await wheels.first().waitFor();assert.equal(await wheels.count(),4);
+     await wheels.nth(0).focus();await page.keyboard.press('4');assert.equal(await page.getByRole('button',{name:'判定',exact:true}).isDisabled(),true);
+     await page.keyboard.press('1');await wheels.nth(1).focus();await page.keyboard.press('2');
+     const digit=await wheels.nth(2).boundingBox();await page.mouse.move(digit.x+digit.width/2,digit.y+digit.height/2);await page.mouse.down();await page.mouse.move(digit.x+digit.width/2,digit.y+digit.height/2-48,{steps:8});await page.mouse.up();
+     assert.equal(await wheels.nth(2).getAttribute('aria-valuenow'),'2');
+     await page.getByRole('button',{name:'正負切替'}).click();
+     assert.equal(await page.locator('.exactReadout').innerText(),'評価値 -1220');
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+     await page.getByRole('button',{name:'判定',exact:true}).click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/誤差/);
+     await page.locator('#back').click();
+     await page.getByRole('button',{name:/生き残り戦/}).click();await page.locator('#confirmStart').click();
+     const actual=async()=>page.locator('#boards .cell').evaluateAll(cells=>{const find=t=>cells.findIndex(c=>c.querySelector('.glyph')?.textContent===t);const f=find('馬')%9,g=find('龍')%9,h=find('歩兵')%9;const i=f+9*g+81*h;return i%2?500+i:-500-i;});
+     for(let i=0;i<4;i++){
+      await page.locator('#choices button').first().waitFor();const truth=await actual(),options=await page.locator('#choices button').allTextContents();
+      const index=options.findIndex(v=>Number(v)===truth);assert.ok(index>=0);
+      await page.locator('#choices button').nth(i===0?index:1-index).click();await page.locator('#result').waitFor();
+      const points=Number((await page.locator('#delta').innerText()).match(/\+(\d+) pt$/)[1]);if(i===0)assert.ok(points>0);else assert.equal(points,0);
+      if(i<3)await page.locator('#result').waitFor({state:'hidden'});
+     }
+     await page.locator('#summaryValue').waitFor();assert.match(await page.locator('#summaryValue').innerText(),/pt$/);
+     await page.locator('#summaryHome').click();await page.getByRole('button',{name:/一瞬の棋眼/}).click();await page.locator('#confirmStart').click();
+     await page.locator('#boards .board').waitFor();assert.equal(await page.locator('#choices button').count(),0);
+     await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);
+     await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
+    }
     assert.deepEqual(errors,[]);await page.close();console.log(name,width,'PASS');
    }
   }finally{await browser.close();}
