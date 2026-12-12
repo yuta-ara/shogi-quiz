@@ -123,6 +123,15 @@ try{
      await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/先手番/);
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
     }
+    if(width===375){
+     await page.goto(url);await page.locator('#otherModes').click();await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankMoveStart').click();
+     await page.locator('#boards .cell').first().waitFor();assert.equal(await page.locator('#choices button').count(),0);assert.match(await page.locator('#instruction').innerText(),/第1問/);assert.equal(await page.locator('#result').isVisible(),false);
+     const m=await page.evaluate(()=>{const v=current.vs[0];return verifiedBest(v.pos,v.q.best_move);});assert.ok(m);
+     if(m.drop){await page.locator('#boards .handPiece').filter({hasText:m.drop}).last().click();}else await page.locator('#boards [data-square="'+m.from+'"]').click();
+     await page.locator('#boards [data-square="'+m.to+'"]').click();if(await page.locator('#controls button').count())await page.locator('#controls button').filter({hasText:m.promote?/^成る$/:/^成らない$/}).click();
+     await page.locator('#result').waitFor();assert.match(await page.locator('#verdict').innerText(),/正解/);assert.match(await page.locator('#delta').innerText(),/評価値/);assert.equal(await page.locator('#choices #result').count(),1);
+     await page.goto(url+'battle/');await page.locator('#friend').click();assert.equal(await page.locator('[data-duel-mode]').count(),2);await page.locator('#playerName').fill('テスト棋士');await page.locator('[data-duel-mode="eval"]').click();assert.equal(await page.locator('[data-duel-mode="eval"]').evaluate(e=>e.classList.contains('active')),true);
+    }
     assert.deepEqual(errors,[]);await page.close();console.log(name,width,'PASS');
    }
   }finally{await browser.close();}
