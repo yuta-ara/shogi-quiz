@@ -1,7 +1,8 @@
 import {parseSfen,verifiedBest,toUSI,bestMoveLabel,shogiLegal,owner} from "./shogi-rules.js";
 // Server-authoritative room state. No answer or hand leaks to the other player.
 const GOAL=10000, MOVE_GOAL=10, PICK_MS=30000, MOVE_PICK_MS=30000, ANSWER_MS=30000, GRACE=20000, WAIT_MS=300000;
-const modeOf=x=>x==="eval"?"eval":"move";
+const modeOf=x=>["move","eval","race","exact"].includes(x)?x:"move";
+const sharedMode=m=>m==="race"||m==="exact",SHARED_GOAL=5;
 const cleanName=x=>typeof x==="string"?Array.from(x.trim()).slice(0,16).join(""):"";
 const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
 // Absolute AI evaluation difference is a difficulty proxy, not measured player accuracy.
@@ -31,15 +32,15 @@ async function rows(env,bin){
  return cache.get(url);
 }
 async function deal(env,used,mode){
- const choices=Array.from({length:5},()=>bands[rand(bands.length)]);
+ const count=sharedMode(mode)?1:5,choices=Array.from({length:count},()=>bands[rand(bands.length)]);
  const hand=[];
  for(const range of choices){
   const bin=range[0]+100*rand((range[1]-range[0])/100+1);
   const a=await rows(env,bin);const start=rand(a.length);
-  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{if(mode==="move"){const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||!hasThreeMoves(pos))continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:mode==="eval"?pointsFor(q.eval_black):2});break;}}
+  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{if(mode==="move"||mode==="race"){const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||(mode==="move"&&!hasThreeMoves(pos)))continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:mode==="eval"?pointsFor(q.eval_black):2});break;}}
   if(hand.length===0)throw Error("問題が不足しています");
  }
- if(hand.length!==5)throw Error("問題が不足しています");
+ if(hand.length!==count)throw Error("問題が不足しています");
  for(let i=hand.length-1;i>0;i--){const j=rand(i+1);[hand[i],hand[j]]=[hand[j],hand[i]];}
  return hand;
 }
@@ -51,11 +52,11 @@ const MAX_PHOTO=120000;
 function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MAX_PHOTO||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v))return false;try{const b=atob(v.slice(23));return b.length>4&&b.charCodeAt(0)===255&&b.charCodeAt(1)===216&&b.charCodeAt(b.length-2)===255&&b.charCodeAt(b.length-1)===217;}catch{return false;}}
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
- const own=s.phase==="pick"&&s.picker===i,mode=modeOf(s.mode),q=s.question;
- return {rules:"dual",mode,room:s.room,matchId:s.matchId||null,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,sente:Number.isInteger(s.sente)?s.sente:null,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ const own=s.phase==="pick"&&s.picker===i,mode=modeOf(s.mode),q=s.question,shared=sharedMode(mode);
+ return {rules:"dual",mode,room:s.room,matchId:s.matchId||null,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,attempt:shared?s.attempt||0:0,readyAt:shared?s.readyAt||0:0,submitted:mode==="exact"?(s.answers||[null,null]).map(v=>v!==null):null,sente:Number.isInteger(s.sente)?s.sente:null,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(!shared&&s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
-async function startPick(s,env,picker,now){const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
+async function startPick(s,env,picker,now){if(sharedMode(s.mode)){const [q]=await deal(env,s.used,s.mode);const previous=s.round;s.round++;s.picker=picker;s.question=q;s.used.push(q.source);s.hand=[];s.draft=null;s.attempt=0;s.answers=[null,null];s.phase="answer";s.readyAt=Date.now()+(previous?2000:0);s.deadline=s.readyAt+ANSWER_MS;return;}const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
 function pick(s,c,now,options){s.question={...c,options};s.draft=null;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
 function choiceLabel(pos,usi){const label=bestMoveLabel(pos,usi);if(!label||typeof usi!=="string"||usi.includes("*"))return label;return label+"（"+usi.slice(0,1)+"一二三四五六七八九"[usi.charCodeAt(1)-97]+"）";}
 function applyRound(s,move,now){
@@ -65,6 +66,19 @@ function applyRound(s,move,now){
  else if(correct){points=q.points;s.scores[1-i]=Math.max(0,s.scores[1-i]-points);}
  recordResult(s,{round:s.round,player,answerer:i,correct,side,move,best:q.best,bestLabel:q.best?choiceLabel(parseSfen(q.sfen),q.best):null,moveLabel:mode==="move"&&move?choiceLabel(parseSfen(q.sfen),move):null,eval:q.eval,points,sfen:q.sfen,reason:move===null?"answer_timeout":"answer",mode});
  if(mode==="move"?s.scores[player]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,player,"goal");return true;}return false;
+}
+async function settleShared(s,env,player,reason,move=null){
+ const q=s.question,mode=s.mode,points=player===null?0:1;
+ if(player!==null)s.scores[player]=Math.min(SHARED_GOAL,s.scores[player]+1);
+ const extra=mode==="exact"?{answers:s.answers.slice(),errors:s.answers.map(v=>v===null?null:Math.abs(v-q.eval))}:{best:q.best,bestLabel:choiceLabel(parseSfen(q.sfen),q.best),move,attempt:s.attempt};
+ recordResult(s,{round:s.round,mode,player,answerer:player,correct:player!==null,eval:q.eval,points,reason,...extra});
+ if(player!==null&&s.scores[player]>=SHARED_GOAL){finish(s,player,"goal");return;}
+ const first=s.round%2===0?s.sente:1-s.sente;await startPick(s,env,first,Date.now());
+}
+async function settleExact(s,env,reason){
+ const [a,b]=s.answers,q=s.question;let player=null;
+ if(a!==null||b!==null){if(a===null)player=1;else if(b===null)player=0;else{const x=Math.abs(a-q.eval),y=Math.abs(b-q.eval);if(x!==y)player=x<y?0:1;}}
+ await settleShared(s,env,player,reason);
 }
 async function answer(s,env,move,now){const i=1-s.picker;if(!applyRound(s,move,now))await startPick(s,env,i,now);}
 async function pickTimeout(s,env,now){
@@ -121,7 +135,7 @@ export class BattleRoom {
     const a=now-s.players[0].seen>GRACE,b=now-s.players[1].seen>GRACE;
     if(a||b)finish(s,a&&b?null:a?1:0,"disconnect");
     else if(s.phase==="pick"&&now>=s.deadline)await pickTimeout(s,this.env,now);
-    else if(s.phase==="answer"&&now>=s.deadline)await answer(s,this.env,null,now);
+    else if(s.phase==="answer"&&now>=s.deadline){if(s.mode==="race")await settleShared(s,this.env,null,"answer_timeout");else if(s.mode==="exact")await settleExact(s,this.env,"answer_timeout");else await answer(s,this.env,null,now);}
    }
   }
   s.players[i].seen=Date.now();
@@ -130,7 +144,9 @@ export class BattleRoom {
   else if(action==="pick"||action==="answer"){
    if(body.round!==s.round||body.round<1)error="古いターンです";
    else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(!c)error="無効なカード";else{const options=s.mode==="move"?buildOptions(c,body.decoys):null;const prev=s.draft;const rewrites=s.mode==="move"&&prev?.decoys?.length&&(prev.card!==c.card||!Array.isArray(body.decoys)||prev.decoys.some((m,j)=>body.decoys[j]!==m));if(s.mode==="move"&&(!options||rewrites))error="異なる合法手を2つまで選んでください";else if(s.mode==="move"&&body.draft===true)s.draft={card:c.card,decoys:body.decoys.slice()};else pick(s,c,Date.now(),options);}}
-   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=body.move??body.side;if(s.mode==="move"?!s.question.options.includes(m):!["black","white"].includes(m))error="選択肢が無効です";else await answer(s,this.env,m,Date.now());}
+   else if(action==="answer"&&s.phase==="answer"&&s.mode==="race"){const m=body.move??body.side;if(now<s.readyAt||s.picker!==i||body.attempt!==s.attempt)error="現在は操作できません";else if(typeof m!=="string"||!verifiedBest(parseSfen(s.question.sfen),m))error="選択肢が無効です";else{s.attempt++;if(m===s.question.best)await settleShared(s,this.env,i,"answer",m);else s.picker=1-i;}}
+   else if(action==="answer"&&s.phase==="answer"&&s.mode==="exact"){const v=body.value;if(now<s.readyAt||s.answers[i]!==null)error="現在は操作できません";else if(!Number.isInteger(v)||v < -3000||v > 3000)error="選択肢が無効です";else{s.answers[i]=v;if(s.answers.every(v=>v!==null))await settleExact(s,this.env,"answer");}}
+   else if(action==="answer"&&s.phase==="answer"&&!sharedMode(s.mode)&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=body.move??body.side;if(s.mode==="move"?!s.question.options.includes(m):!["black","white"].includes(m))error="選択肢が無効です";else await answer(s,this.env,m,Date.now());}
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
   await this.ctx.storage.put("state",s);if(s.phase==="end"&&s.players.some(p=>p.photo)){const alarm=await this.ctx.storage.getAlarm();if(alarm===null||alarm>Date.now()+5*60*1000)await this.ctx.storage.setAlarm(Date.now()+5*60*1000);}return error?json({error,state:view(s,i,Date.now())},409):json(view(s,i,Date.now()));
@@ -144,7 +160,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.26"});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.27",modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:await req.text()});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
