@@ -1,6 +1,8 @@
-import {parseSfen,verifiedBest,toUSI,bestMoveLabel} from "./shogi-rules.js";
+import {parseSfen,verifiedBest,toUSI,bestMoveLabel,shogiLegal,owner} from "./shogi-rules.js";
 // Server-authoritative room state. No answer or hand leaks to the other player.
-const GOAL=10000, PICK_MS=20000, ANSWER_MS=15000, GRACE=20000, WAIT_MS=300000;
+const GOAL=10000, MOVE_GOAL=10, PICK_MS=20000, MOVE_PICK_MS=60000, ANSWER_MS=15000, GRACE=20000, WAIT_MS=300000;
+const modeOf=x=>x==="eval"?"eval":"move";
+const cleanName=x=>typeof x==="string"?Array.from(x.trim()).slice(0,16).join(""):"";
 const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
 // Absolute AI evaluation difference is a difficulty proxy, not measured player accuracy.
 export function pointsFor(score){
@@ -28,41 +30,47 @@ async function rows(env,bin){
  }
  return cache.get(url);
 }
-async function deal(env,used){
+async function deal(env,used,mode){
  const choices=Array.from({length:5},()=>bands[rand(bands.length)]);
  const hand=[];
  for(const range of choices){
   const bin=range[0]+100*rand((range[1]-range[0])/100+1);
   const a=await rows(env,bin);const start=rand(a.length);
-  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&typeof q.best_move==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){let move;try{move=verifiedBest(parseSfen(q.sfen),q.best_move);}catch{}if(!move)continue;const best=toUSI(move);hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best,points:pointsFor(q.eval_black)});break;}}
+  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{if(mode==="move"){const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||!hasFourMoves(pos))continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:mode==="eval"?pointsFor(q.eval_black):2});break;}}
   if(hand.length===0)throw Error("問題が不足しています");
  }
  if(hand.length!==5)throw Error("問題が不足しています");
  for(let i=hand.length-1;i>0;i--){const j=rand(i+1);[hand[i],hand[j]]=[hand[j],hand[i]];}
  return hand;
 }
+function allMoves(pos,limit=Infinity){const out=[];for(const [i,p] of pos.board.flat().entries())if(p&&owner(p)===pos.turn){out.push(...shogiLegal(pos,i).map(toUSI));if(out.length>=limit)return out;}for(const item of pos.hands[pos.turn]){out.push(...shogiLegal(pos,null,item.split("×")[0]).map(toUSI));if(out.length>=limit)return out;}return out;}
+function hasFourMoves(pos){return allMoves(pos,4).length>=4;}
+function buildOptions(q,decoys,shuffle=rand){if(!Array.isArray(decoys)||decoys.length!==3||new Set(decoys).size!==3||decoys.includes(q.best))return null;const pos=parseSfen(q.sfen);for(const m of decoys)if(typeof m!=="string"||!verifiedBest(pos,m))return null;const opts=[q.best,...decoys];for(let i=opts.length-1;i>0;i--){const j=shuffle(i+1);[opts[i],opts[j]]=[opts[j],opts[i]];}return opts;}
 const publicCard=c=>({card:c.card,sfen:c.sfen,points:c.points});
 const MAX_PHOTO=120000;
 function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MAX_PHOTO||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v))return false;try{const b=atob(v.slice(23));return b.length>4&&b.charCodeAt(0)===255&&b.charCodeAt(1)===216&&b.charCodeAt(b.length-2)===255&&b.charCodeAt(b.length-1)===217;}catch{return false;}}
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
- const own=s.phase==="pick"&&s.picker===i;
- return {rules:"best-move",room:s.room,me:i,phase:s.phase,picker:s.picker,scores:[GOAL-s.scores[1],GOAL-s.scores[0]],round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&s.question?{...publicCard(s.question),...(s.picker===i?{best:s.question.best}: {})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ const own=s.phase==="pick"&&s.picker===i,mode=modeOf(s.mode),q=s.question;
+ return {rules:"dual",mode,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
-async function startPick(s,env,picker,now){const hand=await deal(env,s.used);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.phase="pick";s.deadline=Date.now()+PICK_MS;}
-function pick(s,c,now){s.question=c;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
-async function answer(s,env,move,now){
- const q=s.question,i=1-s.picker,correct=move===q.best,side=parseSfen(q.sfen).turn;
- if(correct)s.scores[1-i]=Math.max(0,s.scores[1-i]-q.points);recordResult(s,{round:s.round,player:i,correct,side,move,best:q.best,bestLabel:bestMoveLabel(parseSfen(q.sfen),q.best),eval:q.eval,points:correct?q.points:0,sfen:q.sfen,reason:move===null?"answer_timeout":"answer"});
- if(s.scores[1-i]===0){finish(s,i,"goal");return;}
- await startPick(s,env,i,now);
+async function startPick(s,env,picker,now){const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
+function pick(s,c,now,options){s.question={...c,options};s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
+function applyRound(s,move,now){
+ const q=s.question,i=1-s.picker,mode=s.mode,correct=mode==="move"?move===q.best:move===(q.eval>0?"black":"white"),side=parseSfen(q.sfen).turn;
+ let player=i,points=0;
+ if(mode==="move"){player=correct?i:s.picker;points=correct?2:1;s.scores[player]=Math.min(MOVE_GOAL,s.scores[player]+points);}
+ else if(correct){points=q.points;s.scores[1-i]=Math.max(0,s.scores[1-i]-points);}
+ recordResult(s,{round:s.round,player,answerer:i,correct,side,move,best:q.best,bestLabel:q.best?bestMoveLabel(parseSfen(q.sfen),q.best):null,moveLabel:mode==="move"&&move?bestMoveLabel(parseSfen(q.sfen),move):null,eval:q.eval,points,sfen:q.sfen,reason:move===null?"answer_timeout":"answer",mode});
+ if(mode==="move"?s.scores[player]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,player,"goal");return true;}return false;
 }
+async function answer(s,env,move,now){const i=1-s.picker;if(!applyRound(s,move,now))await startPick(s,env,i,now);}
 async function pickTimeout(s,env,now){
- const i=1-s.picker,points=Math.max(0,...s.hand.map(c=>c.points));
- s.scores[1-i]=Math.max(0,s.scores[1-i]-points);recordResult(s,{round:s.round,player:i,correct:null,points,reason:"pick_timeout"});
- if(s.scores[1-i]===0){finish(s,i,"goal");return;}
- await startPick(s,env,i,now);
+ const i=1-s.picker,points=s.mode==="move"?1:Math.max(0,...s.hand.map(c=>c.points));
+ if(s.mode==="move")s.scores[i]=Math.min(MOVE_GOAL,s.scores[i]+points);else s.scores[1-i]=Math.max(0,s.scores[1-i]-points);
+ recordResult(s,{round:s.round,player:i,answerer:null,correct:null,points,reason:"pick_timeout",mode:s.mode});
+ if(s.mode==="move"?s.scores[i]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,i,"goal");return;}await startPick(s,env,i,now);
 }
 export class BattleRoom {
  constructor(ctx,env){this.ctx=ctx;this.env=env;this.tail=Promise.resolve();}
@@ -73,16 +81,16 @@ export class BattleRoom {
   if(!validToken(token))return fail("認証が無効です",401);
   const raw=req.method==="POST"?await req.text():"";if(raw.length>(action==="profile"?MAX_PHOTO+256:4096))return fail("Request too large",413);const body=raw?JSON.parse(raw):{};
   if(action==="match"){
-   const pending=await this.ctx.storage.get("queue");
+   const mode=modeOf(body.mode),queue="queue-"+mode,name=cleanName(body.name);const pending=await this.ctx.storage.get(queue);
    if(pending&&now-pending.at<WAIT_MS){
     if(pending.token===token)return json({room:pending.room});
-    const joined=await roomStub(this.env,pending.room).fetch("https://room/join",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
-    if(joined.ok){await this.ctx.storage.delete("queue");return json({room:pending.room});}
-    await this.ctx.storage.delete("queue");
+    const joined=await roomStub(this.env,pending.room).fetch("https://room/join",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({mode,name})});
+    if(joined.ok){await this.ctx.storage.delete(queue);return json({room:pending.room});}
+    await this.ctx.storage.delete(queue);
    }
-   const room=roomId(),created=await roomStub(this.env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room})});
+   const room=roomId(),created=await roomStub(this.env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room,mode,name})});
    if(!created.ok)return created;
-   await this.ctx.storage.put("queue",{room,token,at:now});return json({room});
+   await this.ctx.storage.put(queue,{room,token,at:now});return json({room});
   }
   let s=await this.ctx.storage.get("state");
   if(action==="create"){
@@ -91,15 +99,15 @@ export class BattleRoom {
     const reusable=validCode(body.room)&&(s.phase==="end"||(s.phase==="wait"&&(now>=s.deadline||now-s.players[0].seen>GRACE))||(s.players.length===2&&s.players.every(p=>now-p.seen>GRACE)));
     if(!reusable){if(s.players[0].token===token&&s.phase==="wait")return json(view(s,0,now));return fail("このパスワードは使用中です。別の4桁を入力してください",409);}
    }
-   s={protocol:3,room:body.room,players:[{token,seen:now}],scores:[GOAL,GOAL],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
+   const mode=modeOf(body.mode);s={protocol:4,mode,room:body.room,players:[{token,seen:now,name:cleanName(body.name)}],scores:mode==="eval"?[GOAL,GOAL]:[0,0],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
    await this.ctx.storage.put("state",s);return json(view(s,0,now));
   }
   if(!s)return fail("ルームがありません",404);
-  if(s.protocol!==3){finish(s,null,"upgrade");s.scores=[GOAL,GOAL];s.protocol=3;await this.ctx.storage.put("state",s);}
+  if(s.protocol!==4){finish(s,null,"upgrade");s.mode="eval";s.scores=[GOAL,GOAL];s.protocol=4;await this.ctx.storage.put("state",s);}
   let i=s.players.findIndex(p=>p.token===token);
   if(action==="join"&&i<0){
    if(s.phase!=="wait"||s.players.length!==1||now>=s.deadline||now-s.players[0].seen>GRACE)return fail("部屋が満員か、待機時間が終了しています",409);
-   s.players.push({token,seen:now});i=1;await startPick(s,this.env,rand(2),now);s.players[0].seen=Date.now();s.players[1].seen=Date.now();
+   if(body.mode&&modeOf(body.mode)!==s.mode)return fail("対戦モードが違います",409);s.players.push({token,seen:now,name:cleanName(body.name)});i=1;await startPick(s,this.env,rand(2),now);s.players[0].seen=Date.now();s.players[1].seen=Date.now();
   }
   if(i<0)return fail("参加者ではありません",403);
   if(action==="peer-profile"){const p=s.players[1-i];return json({version:p?.photoVersion||"",photo:p?.photo||""});}
@@ -118,8 +126,8 @@ export class BattleRoom {
   if(action==="leave"&&s.phase!=="end")finish(s,s.players.length===2?1-i:null,"leave");
   else if(action==="pick"||action==="answer"){
    if(body.round!==s.round||body.round<1)error="古いターンです";
-   else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(c)pick(s,c,Date.now());else error="無効なカード";}
-   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=verifiedBest(parseSfen(s.question.sfen),body.move??body.side);if(!m)error="非合法手";else await answer(s,this.env,toUSI(m),Date.now());}
+   else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(!c)error="無効なカード";else{const options=s.mode==="move"?buildOptions(c,body.decoys):null;if(s.mode==="move"&&!options)error="異なる合法手を3つ選んでください";else pick(s,c,Date.now(),options);}}
+   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=body.move??body.side;if(s.mode==="move"?!s.question.options.includes(m):!["black","white"].includes(m))error="選択肢が無効です";else await answer(s,this.env,m,Date.now());}
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
   await this.ctx.storage.put("state",s);if(s.phase==="end"&&s.players.some(p=>p.photo)){const alarm=await this.ctx.storage.getAlarm();if(alarm===null||alarm>Date.now()+5*60*1000)await this.ctx.storage.setAlarm(Date.now()+5*60*1000);}return error?json({error,state:view(s,i,Date.now())},409):json(view(s,i,Date.now()));
@@ -133,13 +141,13 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"best-move",initialHP:GOAL,release:"10.21"});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.22"});
   else if(!validToken(token))res=fail("認証が無効です",401);
-  else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
+  else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:await req.text()});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
    const raw=await req.text();let body;try{body=raw?JSON.parse(raw):{};}catch{return new Response(JSON.stringify({error:"無効なリクエスト"}),{status:400,headers:{...cors,"Content-Type":"application/json"}});}
    if(!body||!validCode(body.code))res=fail("好きな数字4桁を入力してください");
-   else{const room=body.code;res=await roomStub(env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room})});}
+   else{const room=body.code;res=await roomStub(env,room).fetch("https://room/create",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({room,mode:modeOf(body.mode),name:cleanName(body.name)})});}
   }
   else if(p[0]==="rooms"&&validRoom(p[1])&&p.length===3&&((["state","peer-profile"].includes(p[2])&&req.method==="GET")||(["join","pick","answer","leave","profile"].includes(p[2])&&req.method==="POST")))res=await roomStub(env,p[1]).fetch("https://room/"+p[2],{method:req.method,headers:{Authorization:"Bearer "+token},body:req.method==="POST"?await req.text():undefined});
   else res=fail("Not found",404);
