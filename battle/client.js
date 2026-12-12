@@ -13,7 +13,6 @@ function enableFeedback(){try{if(JSON.parse(localStorage.getItem("kigan-v5")||"{
 function answerCue(ok){try{if(JSON.parse(localStorage.getItem("kigan-v5")||"{}").sound===false)return;if(answerAudio?.state==="running")window.ShogiBossAudio?.playEffect(answerAudio,ok?"answer_correct":"answer_wrong",{volume:ok?.65:.09});}catch{}}
 document.addEventListener("pointerdown",enableFeedback,{passive:true});document.addEventListener("keydown",enableFeedback);
 const syncViewport=()=>{const v=window.visualViewport, height=v?.height||window.innerHeight;document.documentElement.style.setProperty("--screen-height",Math.floor(height)+"px");document.querySelector("main").classList.toggle("keyboard-open",height<window.innerHeight-100);};window.addEventListener("resize",syncViewport);window.visualViewport?.addEventListener("resize",syncViewport);syncViewport();
-Promise.all([0,1,2].map(i=>fetch("../assets/frog-forms.part"+i).then(r=>{if(!r.ok)throw Error("asset");return r.arrayBuffer();}))).then(parts=>document.documentElement.style.setProperty("--frog-forms",`url("${URL.createObjectURL(new Blob(parts,{type:"image/png"}))}")`)).catch(()=>{});
 const persist=()=>{try{sessionStorage.setItem(STORE,JSON.stringify({token,room,lastFeedbackRound}));}catch{}};
 const message=t=>$("status").textContent=t;
 const friendly=e=>{const m=e?.message||"";if(m==="対戦サーバー更新待ちです")return m;return /[\u3000-\u9fff]/.test(m)&&!(/サーバー|Cloudflare|HTTPS|Worker|JSON|HTTP/i.test(m))?m:"通信できませんでした。もう一度お試しください。";};
@@ -25,7 +24,16 @@ async function api(path,body,method="POST"){
 }
 let profileSent=null,profileBusy=false,peerVersion="",peerBusy=false,profileEpoch=0;
 function localPhoto(){try{return localStorage.getItem("kigan-profile-photo-v1")||"";}catch{return "";}}
-function setPeerPhoto(photo){peerPhoto=photo;const waiting=document.querySelector(".waitingPortrait");if(waiting&&/^data:image\/jpeg;base64,/.test(photo)){waiting.style.backgroundImage='url("'+photo+'")';waiting.style.backgroundSize="cover";waiting.style.backgroundPosition="center";}const p=document.querySelector(".scoreboard .opponent .portrait");if(!p)return;if(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo)&&photo.length<=120000){p.style.backgroundImage='url("'+photo+'")';p.style.backgroundSize="cover";p.style.backgroundPosition="center";}else{p.style.removeProperty("background-image");p.style.removeProperty("background-size");p.style.removeProperty("background-position");}}
+function paintPeerPhoto(frame){
+ if(peerPhoto)frame.style.backgroundImage='url("'+peerPhoto+'")';
+ else frame.style.removeProperty("background-image");
+}
+function setPeerPhoto(photo){
+ peerPhoto=typeof photo==="string"&&photo.length<=120000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo)?photo:"";
+ for(const frame of document.querySelectorAll(".scoreboard .opponent .portrait,.waitingPortrait,.cinematicPortrait")){
+  paintPeerPhoto(frame);
+ }
+}
 function resetProfiles(){profileEpoch++;profileSent=null;profileBusy=false;peerVersion="";peerBusy=false;setPeerPhoto("");}
 async function preparePhoto(photo){if(!photo)return "";if(/^data:image\/jpeg;base64,/.test(photo)&&photo.length<=110000)return photo;const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=photo;});const c=document.createElement("canvas");c.width=c.height=256;const ctx=c.getContext("2d"),side=Math.min(img.naturalWidth,img.naturalHeight);if(!ctx||!side)throw Error("photo");ctx.fillStyle="#13251c";ctx.fillRect(0,0,256,256);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,256,256);for(const q of [.8,.65,.5,.35]){const v=c.toDataURL("image/jpeg",q);if(v.length<=110000)return v;}throw Error("photo size");}
 function syncProfiles(s){if(typeof s.peerPhotoVersion!=="string")return;const epoch=profileEpoch,id=room,photo=localPhoto();
@@ -83,8 +91,8 @@ function clearAttack(){document.querySelectorAll(".cinematicHit").forEach(e=>e.c
 function enqueueResult(last,own){fxQueue.push({last,own});if(!fxRunning)nextAttack();}
 function renderLatest(){if(!state||fxRunning)return;const key=[state.phase,state.round,state.picker,state.winner].join(":");if(key!==renderKey){renderKey=key;selected=Math.max(0,state.hand?.findIndex(c=>c.card===state.draft?.card)??0);decoys=Array.isArray(state.draft?.decoys)?state.draft.decoys.slice():[];render();}tick();}
 function cinematic(last,own){
- const a=$("arena"),scene=el("div","cinematicScene"),portrait=el("div","cinematicPortrait"),photo=peerPhoto;a.replaceChildren();a.dataset.layout="cinematic";scene.dataset.outcome=last.correct===true?(own?"attack":"defend"):"neutral";
- if(/^data:image\/(jpeg|png|webp);base64,/.test(photo)){portrait.style.backgroundImage='url("'+photo+'")';portrait.style.backgroundSize="cover";portrait.style.backgroundPosition="center";}
+ const a=$("arena"),scene=el("div","cinematicScene"),portrait=el("div","cinematicPortrait");a.replaceChildren();a.dataset.layout="cinematic";scene.dataset.outcome=last.correct===true?(own?"attack":"defend"):"neutral";
+ paintPeerPhoto(portrait);
  portrait.setAttribute("aria-label","相手のプロフィール画像");scene.append(portrait);
  if(last.mode==="move"||last.reason==="answer_timeout"){const result=el("div","roundReveal");const answerer=last.answerer===state.me?"あなた":state.names?.[last.answerer]||"相手";
  result.append(el("strong","",last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":last.correct?"○ 正解":"× 不正解"));
@@ -206,7 +214,12 @@ function moveEditor(q,stage,tools,commit){
  }
  paint();
 }
-function peerWaiting(title){const w=wait(title,""),pic=el("div","waitingPortrait");if(/^data:image\/jpeg;base64,/.test(peerPhoto)){pic.style.backgroundImage='url("'+peerPhoto+'")';pic.style.backgroundSize="cover";pic.style.backgroundPosition="center";}w.prepend(pic);return w;}
+function peerWaiting(title){
+ const panel=wait(title,""),frame=el("div","waitingPortrait");
+ paintPeerPhoto(frame);
+ panel.prepend(frame);
+ return panel;
+}
 function render(){
  if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";
  if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const x=el("button","primary","パスワードをコピー");x.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);x.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(x);}a.append(w);return;}
