@@ -52,17 +52,18 @@ function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MA
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
  const own=s.phase==="pick"&&s.picker===i,mode=modeOf(s.mode),q=s.question;
- return {rules:"dual",mode,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ return {rules:"dual",mode,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
 async function startPick(s,env,picker,now){const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
 function pick(s,c,now,options){s.question={...c,options};s.draft=null;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
+function choiceLabel(pos,usi){const label=bestMoveLabel(pos,usi);if(!label||typeof usi!=="string"||usi.includes("*"))return label;return label+"（"+usi.slice(0,1)+"一二三四五六七八九"[usi.charCodeAt(1)-97]+"）";}
 function applyRound(s,move,now){
  const q=s.question,i=1-s.picker,mode=s.mode,correct=mode==="move"?move===q.best:move===(q.eval>0?"black":"white"),side=parseSfen(q.sfen).turn;
  let player=i,points=0;
  if(mode==="move"){player=correct?i:s.picker;points=correct?2:1;s.scores[player]=Math.min(MOVE_GOAL,s.scores[player]+points);}
  else if(correct){points=q.points;s.scores[1-i]=Math.max(0,s.scores[1-i]-points);}
- recordResult(s,{round:s.round,player,answerer:i,correct,side,move,best:q.best,bestLabel:q.best?bestMoveLabel(parseSfen(q.sfen),q.best):null,moveLabel:mode==="move"&&move?bestMoveLabel(parseSfen(q.sfen),move):null,eval:q.eval,points,sfen:q.sfen,reason:move===null?"answer_timeout":"answer",mode});
+ recordResult(s,{round:s.round,player,answerer:i,correct,side,move,best:q.best,bestLabel:q.best?choiceLabel(parseSfen(q.sfen),q.best):null,moveLabel:mode==="move"&&move?choiceLabel(parseSfen(q.sfen),move):null,eval:q.eval,points,sfen:q.sfen,reason:move===null?"answer_timeout":"answer",mode});
  if(mode==="move"?s.scores[player]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,player,"goal");return true;}return false;
 }
 async function answer(s,env,move,now){const i=1-s.picker;if(!applyRound(s,move,now))await startPick(s,env,i,now);}
