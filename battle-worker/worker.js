@@ -63,9 +63,9 @@ function applyRound(s,move,now){
  const q=s.question,i=1-s.picker,mode=s.mode,correct=mode==="move"?move===q.best:move===(q.eval>0?"black":"white"),side=parseSfen(q.sfen).turn;
  let player=i,points=0;
  if(mode==="move"){player=correct?i:s.picker;points=correct?2:1;s.scores[player]=Math.min(MOVE_GOAL,s.scores[player]+points);}
- else if(correct){points=q.points;s.scores[1-i]=Math.max(0,s.scores[1-i]-points);}
+ else{player=correct?i:s.picker;const target=1-player;points=correct?q.points:Math.ceil(s.scores[target]/2);points=Math.min(s.scores[target],points);s.scores[target]=Math.max(0,s.scores[target]-points);}
  recordResult(s,{round:s.round,player,answerer:i,correct,side,move,best:q.best,bestLabel:q.best?choiceLabel(parseSfen(q.sfen),q.best):null,moveLabel:mode==="move"&&move?choiceLabel(parseSfen(q.sfen),move):null,eval:q.eval,points,sfen:q.sfen,reason:move===null?"answer_timeout":"answer",mode});
- if(mode==="move"?s.scores[player]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,player,"goal");return true;}return false;
+ if(mode==="move"?s.scores[player]>=MOVE_GOAL:s.scores[1-player]===0){finish(s,player,"goal");return true;}return false;
 }
 async function settleShared(s,env,player,reason,move=null){
  const q=s.question,mode=s.mode,points=player===null?0:1;
