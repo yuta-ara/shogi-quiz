@@ -133,7 +133,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"best-move",initialHP:GOAL,release:"10.21"});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
