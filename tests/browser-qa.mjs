@@ -54,7 +54,7 @@ try{
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
     await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
     await page.locator('#choices button').first().waitFor();
-    assert.equal(await page.locator('#choices button').count(),2);assert.match(await page.locator('#instruction').innerText(),/先手番/);assert.equal(await page.locator('#boards .activeTurn').innerText(),'▲ 先手');assert.equal(await page.locator('#boards .activeTurn').getAttribute('aria-label'),'▲ 先手番');assert.deepEqual(await page.locator('#boards .turnMark').allTextContents(),['△ 後手','▲ 先手']);await fits('#boards .boardCard,#choices button');
+    assert.equal(await page.locator('#choices button').count(),2);assert.match(await page.locator('#instruction').innerText(),/^問題 R\d+/);assert.equal(await page.locator('#boards .activeTurn').innerText(),'▲ 先手');assert.equal(await page.locator('#boards .activeTurn').getAttribute('aria-label'),'▲ 先手番');assert.deepEqual(await page.locator('#boards .turnMark').allTextContents(),['△ 後手','▲ 先手']);await fits('#boards .boardCard,#choices button');
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'馬'}).count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -67,14 +67,14 @@ try{
     assert.equal(await page.locator('#result').isVisible(),false);
     await page.mouse.move(board.x+board.width*.7,board.y+board.height/2);
     await page.mouse.down();await page.mouse.move(board.x+board.width*.2,board.y+board.height/2,{steps:8});await page.mouse.up();
-    await page.locator('#result').waitFor();assert.equal(await page.locator('#feedbackTools').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/^最善手 ▲/);
+    await page.locator('#result').waitFor();assert.equal(await page.locator('#choices #result').count(),1);assert.equal(await page.locator('#choices button:visible').count(),0);assert.equal(await page.locator('#feedbackTools').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/^最善手 ▲/);
     if(width===375){
      await swipeRank(90);await page.locator('#studyDialog').waitFor();assert.equal(await page.locator('#studyBoard .cell').count(),81);assert.equal(await page.locator('#studyEval,.studyNote').count(),0);
-     const king=page.locator('#studyBoard [data-square="76"]');await king.click();assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);
+     const king=page.locator('#studyBoard [data-square="76"]');assert.equal(await king.getAttribute('aria-disabled'),'true');await king.dispatchEvent('click');assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);
      const handGeometry=()=>page.locator('#studyBoard .hand').evaluateAll(els=>els.map(e=>({mark:e.querySelector('.turnMark').getBoundingClientRect().width,start:e.querySelector('.handList').getBoundingClientRect().x})));const beforeHands=await handGeometry();assert.equal(beforeHands[0].mark,beforeHands[1].mark);await page.locator('#studyBest').click();assert.equal(await king.locator('.glyph').count(),0);assert.equal(await page.locator('#studyBoard .activeTurn').innerText(),'△ 後手');assert.deepEqual(await handGeometry(),beforeHands);assert.equal(await page.locator('#studyApply').getAttribute('aria-pressed'),'true');
      await page.locator('#studyBoard [data-square="4"]').click();assert.ok(await page.locator('#studyBoard .studyTarget').count()>0);
      await page.locator('#studyUndo').click();assert.match(await king.locator('.glyph').innerText(),/玉/);await page.locator('#studyReset').click();assert.equal(await page.locator('#studyApply').getAttribute('aria-pressed'),'false');
-     await king.click();assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);await page.locator('#studyApply').click();await king.click();assert.ok(await page.locator('#studyBoard .studyTarget').count()>0);await page.locator('#studyBoard .studyTarget').first().click();assert.equal(await king.locator('.glyph').count(),0);
+     await king.dispatchEvent('click');assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);await page.locator('#studyApply').click();await king.click();assert.ok(await page.locator('#studyBoard .studyTarget').count()>0);await page.locator('#studyBoard .studyTarget').first().click();assert.equal(await king.locator('.glyph').count(),0);
      await page.locator('#studyReset').click();assert.match(await king.locator('.glyph').innerText(),/玉/);await page.locator('#studyClose').click();
     }
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('#boards')).transform==='none');await fits('#boards .boardCard,#result');
@@ -122,6 +122,15 @@ try{
      await page.locator('#boards .board').waitFor();assert.equal(await page.locator('#choices button').count(),0);
      await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/先手番/);
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
+    }
+    if(width===375){
+     await page.goto(url);await page.locator('#otherModes').click();await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankMoveStart').click();
+     await page.locator('#boards .cell').first().waitFor();assert.equal(await page.locator('#choices button').count(),0);assert.match(await page.locator('#instruction').innerText(),/第1問/);assert.equal(await page.locator('#result').isVisible(),false);
+     const m=await page.evaluate(()=>{const v=current.vs[0];return verifiedBest(v.pos,v.q.best_move);});assert.ok(m);
+     if(m.drop){await page.locator('#boards .handPiece').filter({hasText:m.drop}).last().click();}else await page.locator('#boards [data-square="'+m.from+'"]').click();
+     await page.locator('#boards [data-square="'+m.to+'"]').click();if(await page.locator('#controls button').count())await page.locator('#controls button').filter({hasText:m.promote?/^成る$/:/^成らない$/}).click();
+     await page.locator('#result').waitFor();assert.match(await page.locator('#verdict').innerText(),/正解/);assert.match(await page.locator('#delta').innerText(),/評価値/);assert.equal(await page.locator('#choices #result').count(),1);
+     await page.goto(url+'battle/');await page.locator('#friend').click();assert.equal(await page.locator('[data-duel-mode]').count(),2);await page.locator('#playerName').fill('テスト棋士');await page.locator('[data-duel-mode="eval"]').click();assert.equal(await page.locator('[data-duel-mode="eval"]').evaluate(e=>e.classList.contains('active')),true);
     }
     assert.deepEqual(errors,[]);await page.close();console.log(name,width,'PASS');
    }

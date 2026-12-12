@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
 const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(STORE)||"{}")}catch{return {}}};
 let saved=read(),token=saved.token||crypto.randomUUID(),room=saved.room||"",endpoint=DEFAULT_ENDPOINT,state=null,clockOffset=0,selected=0,renderKey="",busy=false,pollTimer=null,polling=false,generation=0;
+let chosenMode="move",decoys=[],peerPhoto="";
 let answerAudio=null,lastFeedbackRound=Number(saved.lastFeedbackRound)||0;
 const preferences=()=>{try{return JSON.parse(localStorage.getItem("kigan-v5")||"{}")||{};}catch{return {};}};
 function applyTheme(){const p=preferences();document.body.dataset.board=["plain","ivory","wood","dark"].includes(p.boardTheme)?p.boardTheme:"plain";document.body.dataset.pieces=["single","double","modern"].includes(p.pieceTheme)?p.pieceTheme:"single";const portrait=document.querySelector('.scoreboard .self .portrait');if(portrait){let photo='';try{photo=localStorage.getItem('kigan-profile-photo-v1')||'';}catch{}if(/^data:image\/(jpeg|png|webp);base64,/.test(photo)){portrait.style.backgroundImage='url("'+photo+'")';portrait.style.backgroundSize='cover';portrait.style.backgroundPosition='center';}else{portrait.style.removeProperty('background-image');portrait.style.removeProperty('background-size');portrait.style.removeProperty('background-position');}}}
@@ -20,11 +21,11 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 async function api(path,body,method="POST"){
  if(!endpoint)throw Error("現在対戦できません。しばらくしてからお試しください。");
  const r=await fetch(endpoint+path,{method,headers:{Authorization:"Bearer "+token,...(method==="POST"?{"Content-Type":"application/json"}:{})},body:method==="POST"?JSON.stringify(body||{}):undefined,cache:"no-store",signal:AbortSignal.timeout(12000)});
- const data=await r.json();if(!r.ok){if(data.state)apply(data.state);const msg=typeof data.error==="string"?data.error:"";const safe=["非合法手","このパスワードは使用中です。別の4桁を入力してください","部屋が満員か、待機時間が終了しています","ルームがありません","古いターンです","現在は操作できません","好きな数字4桁を入力してください"];throw Error(r.status===404?"部屋が見つかりません。パスワードをご確認ください。":safe.includes(msg)?msg:"通信できませんでした。もう一度お試しください。");}return data;
+ const data=await r.json();if(!r.ok){if(data.state)apply(data.state);const msg=typeof data.error==="string"?data.error:"";const safe=["対戦モードが違います","異なる合法手を3つまで選んでください","選択肢が無効です","非合法手","このパスワードは使用中です。別の4桁を入力してください","部屋が満員か、待機時間が終了しています","ルームがありません","古いターンです","現在は操作できません","好きな数字4桁を入力してください"];throw Error(r.status===404?"部屋が見つかりません。パスワードをご確認ください。":safe.includes(msg)?msg:"通信できませんでした。もう一度お試しください。");}return data;
 }
 let profileSent=null,profileBusy=false,peerVersion="",peerBusy=false,profileEpoch=0;
 function localPhoto(){try{return localStorage.getItem("kigan-profile-photo-v1")||"";}catch{return "";}}
-function setPeerPhoto(photo){const p=document.querySelector(".scoreboard .opponent .portrait");if(!p)return;if(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo)&&photo.length<=120000){p.style.backgroundImage='url("'+photo+'")';p.style.backgroundSize="cover";p.style.backgroundPosition="center";}else{p.style.removeProperty("background-image");p.style.removeProperty("background-size");p.style.removeProperty("background-position");}}
+function setPeerPhoto(photo){peerPhoto=photo;const waiting=document.querySelector(".waitingPortrait");if(waiting&&/^data:image\/jpeg;base64,/.test(photo)){waiting.style.backgroundImage='url("'+photo+'")';waiting.style.backgroundSize="cover";waiting.style.backgroundPosition="center";}const p=document.querySelector(".scoreboard .opponent .portrait");if(!p)return;if(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo)&&photo.length<=120000){p.style.backgroundImage='url("'+photo+'")';p.style.backgroundSize="cover";p.style.backgroundPosition="center";}else{p.style.removeProperty("background-image");p.style.removeProperty("background-size");p.style.removeProperty("background-position");}}
 function resetProfiles(){profileEpoch++;profileSent=null;profileBusy=false;peerVersion="";peerBusy=false;setPeerPhoto("");}
 async function preparePhoto(photo){if(!photo)return "";if(/^data:image\/jpeg;base64,/.test(photo)&&photo.length<=110000)return photo;const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=photo;});const c=document.createElement("canvas");c.width=c.height=256;const ctx=c.getContext("2d"),side=Math.min(img.naturalWidth,img.naturalHeight);if(!ctx||!side)throw Error("photo");ctx.fillStyle="#13251c";ctx.fillRect(0,0,256,256);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,256,256);for(const q of [.8,.65,.5,.35]){const v=c.toDataURL("image/jpeg",q);if(v.length<=110000)return v;}throw Error("photo size");}
 function syncProfiles(s){if(typeof s.peerPhotoVersion!=="string")return;const epoch=profileEpoch,id=room,photo=localPhoto();
@@ -32,8 +33,9 @@ function syncProfiles(s){if(typeof s.peerPhotoVersion!=="string")return;const ep
  const desired=s.peerPhotoVersion;if(!desired){peerVersion="";setPeerPhoto("");return;}if(!peerBusy&&peerVersion!==desired){peerBusy=true;(async()=>{try{const r=await api("/rooms/"+id+"/peer-profile",null,"GET");if(epoch===profileEpoch&&state?.peerPhotoVersion===r.version){setPeerPhoto(r.photo||"");peerVersion=r.version;}}catch{}finally{if(epoch===profileEpoch)peerBusy=false;}})();}
 }
 
-function showFriend(open){$("duelMenu").hidden=open;$("friendPanel").hidden=!open;$("homeLink").textContent=open?"‹ 戻る":"‹ 棋眼";if(!open)$("code").blur();}
-$("friend").onclick=()=>showFriend(true);
+function showFriend(open,kind="friend"){$("duelMenu").hidden=open;$("friendPanel").hidden=!open;$("homeLink").textContent=open?"‹ 戻る":"‹ 棋眼";$("lobbyTitle").textContent=kind==="friend"?"友達対戦":"ランダム対戦";$("friendFields").hidden=kind!=="friend";$("findMatch").hidden=kind!=="random";if(!open)$("code").blur();}
+$("friend").onclick=()=>showFriend(true,"friend");
+const nameInput=$("playerName");try{nameInput.value=localStorage.getItem("kigan-player-name")||"";}catch{}nameInput.oninput=()=>{try{localStorage.setItem("kigan-player-name",nameInput.value);}catch{}};for(const x of document.querySelectorAll("[data-duel-mode]"))x.onclick=()=>{chosenMode=x.dataset.duelMode;for(const y of document.querySelectorAll("[data-duel-mode]"))y.classList.toggle("active",y===x);};
 function lobby(){clearAttack();resetProfiles();showFriend(false);generation++;clearTimeout(pollTimer);state=null;renderKey="";busy=false;polling=false;$("lobby").hidden=false;$("battle").hidden=true;$("quit").hidden=true;$("resume").hidden=!room;message("");}
 function battle(snapshot){clearAttack();resetProfiles();applyTheme();$("homeLink").textContent="‹ 棋眼";$("feedback").className="feedback";$("feedback").textContent="";$("arena").replaceChildren();generation++;clearTimeout(pollTimer);renderKey="";state=null;$("lobby").hidden=true;$("battle").hidden=false;$("quit").hidden=false;if(snapshot&&Number.isInteger(snapshot.me)&&Array.isArray(snapshot.scores))apply(snapshot);poll();}
 async function poll(){
@@ -49,12 +51,12 @@ async function start(action){
  if(action!=="match"&&!/^\d{4}$/.test(code))throw Error("数字4桁のパスワードを入力してください");
  if(action!=="match"){const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4)throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
  $("code").blur();
- const r=action==="join"?await api("/rooms/"+code+"/join"):action==="create"?await api("/rooms",{code}):await api("/match");
+ const payload={mode:chosenMode,name:Array.from(nameInput.value.trim()).slice(0,16).join("")};const r=action==="join"?await api("/rooms/"+code+"/join",payload):action==="create"?await api("/rooms",{code,...payload}):await api("/match",payload);
  if(action==="create"&&r.room!==code){if(typeof r.room==="string")await api("/rooms/"+r.room+"/leave").catch(()=>{});throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
  showRoom(r.room,r);
  }catch(e){message(friendly(e));}finally{busy=false;}
 }
-$("random").onclick=()=>start("match");$("create").onclick=()=>start("create");$("join").onclick=()=>start("join");
+$("random").onclick=()=>showFriend(true,"random");$("findMatch").onclick=()=>start("match");$("create").onclick=()=>start("create");$("join").onclick=()=>start("join");
 $("code").addEventListener("input",()=>{$("code").value=$("code").value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,"").slice(0,4);});
 $("resume").onclick=()=>battle();
 $("quit").onclick=async()=>{if(state?.phase!=="end"&&!confirm("対戦から退出しますか？"))return;try{if(state?.phase!=="end")await api("/rooms/"+room+"/leave");}catch(e){message(friendly(e));return;}room="";persist();lobby();};
@@ -79,15 +81,21 @@ const volleyPlan=points=>{const t=attackTier(points),duration=720,step=t.level>=
 let fxEpoch=0,fxQueue=[],fxRunning=false,impactHandle=null;
 function clearAttack(){document.querySelectorAll(".cinematicHit").forEach(e=>e.classList.remove("cinematicHit"));fxEpoch++;fxQueue=[];fxRunning=false;if(impactHandle){impactHandle.stop();impactHandle=null;}$("attackFx").replaceChildren();$("scoreboard").classList.remove("hitSelf","hitOther");}
 function enqueueResult(last,own){fxQueue.push({last,own});if(!fxRunning)nextAttack();}
-function renderLatest(){if(!state||fxRunning)return;const key=[state.phase,state.round,state.picker,state.winner].join(":");if(key!==renderKey){renderKey=key;selected=0;render();}tick();}
+function renderLatest(){if(!state||fxRunning)return;const key=[state.phase,state.round,state.picker,state.winner].join(":");if(key!==renderKey){renderKey=key;selected=Math.max(0,state.hand?.findIndex(c=>c.card===state.draft?.card)??0);decoys=Array.isArray(state.draft?.decoys)?state.draft.decoys.slice():[];render();}tick();}
 function cinematic(last,own){
- const a=$("arena"),scene=el("div","cinematicScene"),portrait=el("div","cinematicPortrait"),photo=localPhoto();a.replaceChildren();a.dataset.layout="cinematic";scene.dataset.outcome=last.correct===true?(own?"attack":"defend"):"neutral";
+ const a=$("arena"),scene=el("div","cinematicScene"),portrait=el("div","cinematicPortrait"),photo=peerPhoto;a.replaceChildren();a.dataset.layout="cinematic";scene.dataset.outcome=last.correct===true?(own?"attack":"defend"):"neutral";
  if(/^data:image\/(jpeg|png|webp);base64,/.test(photo)){portrait.style.backgroundImage='url("'+photo+'")';portrait.style.backgroundSize="cover";portrait.style.backgroundPosition="center";}
- portrait.setAttribute("aria-label","あなたのプロフィール画像");scene.append(portrait);a.append(scene);
- $("phase").textContent=last.correct===true?(own?"攻撃":"被弾"):last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":"不正解";$("clock").textContent="";$("timebar").style.width="0%";
+ portrait.setAttribute("aria-label","相手のプロフィール画像");scene.append(portrait);
+ if(last.mode==="move"||last.reason==="answer_timeout"){const result=el("div","roundReveal");const answerer=last.answerer===state.me?"あなた":state.names?.[last.answerer]||"相手";
+ result.append(el("strong","",last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":last.correct?"○ 正解":"× 不正解"));
+ if(last.reason!=="pick_timeout"){result.append(el("span","",answerer+"："+(last.moveLabel||"時間切れ")));result.append(el("span","","正解："+(last.bestLabel||(last.eval>0?"先手有利":"後手有利"))));}
+ result.append(el("strong","",(state.names?.[last.player]||(own?"あなた":"相手"))+(last.mode==="move"?" +"+last.points+" pt":" −"+last.points+" HP")));scene.append(result);}
+ a.append(scene);
+ $("phase").textContent=last.mode==="move"?(last.correct?"正解":last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":"不正解"):last.correct===true?(own?"攻撃":"被弾"):last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":"不正解";$("clock").textContent="";$("timebar").style.width="0%";
 }
 function finishScene(){document.querySelectorAll(".cinematicHit").forEach(e=>e.classList.remove("cinematicHit"));$("attackFx").replaceChildren();$("scoreboard").classList.remove("hitSelf","hitOther");if(impactHandle){impactHandle.stop();impactHandle=null;}nextAttack();}
 function nextAttack(){if(!fxQueue.length){fxRunning=false;renderKey="";renderLatest();return;}fxRunning=true;const {last,own}=fxQueue.shift(),epoch=++fxEpoch;cinematic(last,own);answerCue(last.reason==="pick_timeout"?own:!!last.correct);
+ if(last.mode==="move"||last.reason==="answer_timeout"){setTimeout(()=>{if(epoch===fxEpoch)finishScene();},2300);return;}
  if((last.correct===true||last.reason==="pick_timeout")&&Number.isFinite(last.points)&&last.points>0){setTimeout(()=>{if(epoch===fxEpoch)attackEffect(last,own);},180);}
  else setTimeout(()=>{if(epoch===fxEpoch)finishScene();},850);
 }
@@ -97,11 +105,11 @@ function attackEffect(last,own){
  layer.replaceChildren();layer.dataset.side=side;layer.dataset.direction=own?"out":"in";
  const bounds=layer.getBoundingClientRect(),w=bounds.width,h=bounds.height;if(w<=0||h<=0){finishScene();return;}
  const center=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {x:r.left+r.width/2-bounds.left,y:r.top+r.height/2-bounds.top};};
- const large=center(".cinematicPortrait"),other=center(".scoreboard .opponent .portrait"),source=own?large:other,target=own?other:large;
+ const large=center(".cinematicPortrait"),self=center(".scoreboard .self .portrait"),source=own?self:large,target=own?large:self;
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches,{duration,step}=tier;
  if(preferences().sound!==false&&answerAudio?.state==="running"){try{impactHandle=window.ShogiBossAudio?.playImpactVolley(answerAudio,tier.count,{first:duration/1000,interval:step/1000,heavy:tier.level===4,volume:.40})||null;}catch{}}
  const impact=(n)=>{if(token!==fxEpoch)return;const final=n===tier.count-1,big=final&&tier.level===4;const x=target.x,y=target.y,diameter=Math.min(w*(big?1.12:.62),tier.size*(big?2:.9)),blast=el("div","spellBlast"+(big?" massive":""));blast.style.cssText="left:"+x+"px;top:"+y+"px;--blast:"+diameter+"px";layer.append(blast);const ring=el("div","spellRing");ring.style.cssText="left:"+x+"px;top:"+y+"px;--blast:"+diameter+"px";layer.append(ring);
- const hitTarget=document.querySelector(own?".scoreboard .opponent .portrait":".cinematicPortrait");if(hitTarget){hitTarget.classList.remove("cinematicHit");void hitTarget.offsetWidth;hitTarget.classList.add("cinematicHit");}
+ const hitTarget=document.querySelector(own?".cinematicPortrait":".scoreboard .self .portrait");if(hitTarget){hitTarget.classList.remove("cinematicHit");void hitTarget.offsetWidth;hitTarget.classList.add("cinematicHit");}
  if(final&&!reduced){for(let k=0;k<tier.burst;k++){const spark=el("i","spellSpark"),theta=k/tier.burst*Math.PI*2,reach=Math.min(w*.6,tier.size)*(.45+(k%5)*.15);spark.style.cssText="left:"+x+"px;top:"+y+"px;--dx:"+Math.cos(theta)*reach+"px;--dy:"+Math.sin(theta)*reach+"px;--spark:"+Math.max(4,Math.min(12,tier.size*.05))+"px";layer.append(spark);}}};
  for(let n=0;n<tier.count;n++){if(!reduced){const ball=el("i","spellOrb"),spread=(n%5-2)*Math.min(w*.06,22),size=tier.size*(.9+(n%3)*.1),sx=source.x,sy=source.y,tx=target.x,ty=target.y,mx=(sx+tx)/2+spread*(own?1:-1),my=(sy+ty)/2+Math.sin(n)*22;
  ball.style.cssText="--sx:"+sx+"px;--sy:"+sy+"px;--ex:"+tx+"px;--ey:"+ty+"px;--mx:"+mx+"px;--my:"+my+"px;--orb:"+size+"px;--delay:"+n*step+"ms;--duration:"+duration+"ms;--start-scale:"+(own?.95:.14)+";--mid-scale:1;--end-scale:"+(own?.14:.95)+";--angle:"+Math.atan2(my-sy,mx-sx)*180/Math.PI+"deg";layer.append(ball);}
@@ -111,17 +119,17 @@ function attackEffect(last,own){
 
 const isOwn=s=>s.picker===s.me;
 function hpFromState(s,i){return Math.max(0,Math.min(GOAL,s.protocol===3?s.scores[i]:GOAL-s.scores[1-i]));}
-function apply(s){if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();const mine=hpFromState(s,s.me),theirs=hpFromState(s,1-s.me);$("mine").textContent=mine.toLocaleString();$("theirs").textContent=theirs.toLocaleString();$("mybar").style.width=mine/100+"%";$("theirbar").style.width=theirs/100+"%";
+function apply(s){if(s.room!==room)return;if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();const move=s.mode==="move",mine=move?s.scores[s.me]:hpFromState(s,s.me),theirs=move?s.scores[1-s.me]:hpFromState(s,1-s.me);$("myName").textContent=(s.names?.[s.me]||"あなた")+(move?"":" HP");$("peerName").textContent=(s.names?.[1-s.me]||"相手")+(move?"":" HP");$("mine").textContent=mine.toLocaleString()+(move?"/10":"");$("theirs").textContent=theirs.toLocaleString()+(move?"/10":"");$("mybar").style.width=(move?mine*10:mine/100)+"%";$("theirbar").style.width=(move?theirs*10:theirs/100)+"%";$("roundNumber").textContent=s.round>0?"第"+s.round+"問":"";
  const pending=new Map();for(const l of [...(Array.isArray(s.results)?s.results:[]),...(s.last?[s.last]:[])])if(Number.isInteger(l.round)&&l.round>lastFeedbackRound)pending.set(l.round,l);
  const events=[...pending.values()].sort((a,b)=>a.round-b.round);
  for(const l of events){const f=$("feedback"),own=l.player===s.me;lastFeedbackRound=l.round;persist();
  f.className="feedback "+(l.reason==="pick_timeout"?"penalty":l.correct?"good":"bad");
- f.textContent=l.reason==="pick_timeout"?(own?"相手の出題時間切れ":"出題時間切れ")+" ／ "+(own?"あなた":"相手")+"の攻撃 −"+l.points.toLocaleString()+" HP":l.reason==="answer_timeout"?(own?"あなた":"相手")+" 回答時間切れ":(l.correct?"○ ":"× ")+(own?"あなた":"相手")+(l.correct?" 正解・攻撃 −"+l.points.toLocaleString()+" HP":" 不正解")+(l.bestLabel?" ／ "+l.bestLabel:"");
+ f.textContent=l.mode==="move"?(l.reason==="pick_timeout"?"出題時間切れ":(l.correct?"○ ":"× ")+(l.answerer===s.me?"あなた":s.names?.[l.answerer]||"相手")+"："+(l.moveLabel||"時間切れ")+" ／ 正解："+(l.bestLabel||"—"))+" ／ "+(s.names?.[l.player]||"棋士")+" +"+l.points+"pt":l.reason==="answer_timeout"?"回答時間切れ ／ 正解："+(l.eval>0?"先手有利":"後手有利")+" "+l.eval:l.reason==="pick_timeout"?(own?"相手の出題時間切れ":"出題時間切れ")+" ／ "+(own?"あなた":"相手")+"の攻撃 −"+l.points.toLocaleString()+" HP":l.reason==="answer_timeout"?(own?"あなた":"相手")+" 回答時間切れ":(l.correct?"○ ":"× ")+(own?"あなた":"相手")+(l.correct?" 正解・攻撃 −"+l.points.toLocaleString()+" HP":" 不正解")+(l.bestLabel?" ／ "+l.bestLabel:"");
  void f.offsetWidth;f.classList.add("verdictFlash");}
  for(const l of events)enqueueResult(l,l.player===s.me);syncProfiles(s);if(!fxRunning)renderLatest();else tick();
 }
 
-function tick(){if(!state)return;if(fxRunning){$("clock").textContent="";$("timebar").style.width="0%";return;}const remain=state.deadline?Math.max(0,state.deadline-Date.now()-clockOffset):0;$("clock").textContent=state.phase==="end"||state.phase==="wait"?"":Math.ceil(remain/1000)+"秒";$("timebar").style.width=(state.phase==="pick"?Math.min(100,remain/200):state.phase==="answer"?Math.min(100,remain/150):0)+"%";if(state.peerRemaining!=null&&state.peerRemaining<13000&&state.phase!=="end")message("相手の再接続待ち");}setInterval(tick,150);
+function tick(){if(!state)return;if(fxRunning){$("clock").textContent="";$("timebar").style.width="0%";return;}const remain=state.deadline?Math.max(0,state.deadline-Date.now()-clockOffset):0;$("clock").textContent=state.phase==="end"||state.phase==="wait"?"":Math.ceil(remain/1000)+"秒";$("timebar").style.width=(state.phase==="pick"?Math.min(100,remain/(state.mode==="move"?600:200)):state.phase==="answer"?Math.min(100,remain/150):0)+"%";if(state.peerRemaining!=null&&state.peerRemaining<13000&&state.phase!=="end")message("相手の再接続待ち");}setInterval(tick,150);
 function gesture(stage,kind,commit){
  let g=null;const reset=()=>{g=null;stage.classList.remove("dragging");stage.style.transform="";};
  stage.addEventListener("pointerdown",e=>{if(busy||fxRunning||!e.isPrimary||e.button!==0)return;g={x:e.clientX,y:e.clientY,id:e.pointerId};stage.setPointerCapture(e.pointerId);stage.classList.add("dragging");});
@@ -131,24 +139,50 @@ function gesture(stage,kind,commit){
 }
 async function action(kind,value,stage){
  if(busy||fxRunning||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");if(kind==="pick"){stage.style.transform="translateY(-70vh) scale(.3)";stage.style.opacity="0";}
- try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value}:{round,side:value});if(gen===generation)apply(s);}
+ try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value,decoys:state.mode==="move"?decoys.slice():undefined}:{round,side:value});if(gen===generation)apply(s);}
  catch(e){if(gen===generation){stage.classList.remove("flying");stage.style.transform="";stage.style.opacity="";message(friendly(e));}}finally{if(gen===generation)busy=false;}
 }
 function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
-function moveBoard(q,stage,buttons){
- const pos=parseSfen(q.sfen),viewTurn=pos.turn;let moves=[],from=null,drop=null,pending=false;
- const commit=m=>{if(busy||pending)return;pending=true;stage.replaceChildren(board(toSfen(applyShogi(pos,m)),viewTurn));buttons.replaceChildren();action("answer",toUSI(m),stage).then(()=>{if(state?.phase==="answer"&&state.question?.card===q.card&&!fxRunning){pending=false;from=null;drop=null;moves=[];draw();}});};
- function draw(){stage.replaceChildren(board(q.sfen,viewTurn));buttons.replaceChildren();const wrap=stage.firstChild;for(const cell of wrap.querySelectorAll(".cell")){const i=Number(cell.dataset.square),p=pos.board.flat()[i];cell.classList.toggle("moveSelected",i===from);cell.classList.toggle("moveTarget",moves.some(m=>m.to===i));cell.onclick=()=>{if(busy||pending||fxRunning)return;const found=moves.filter(m=>m.to===i);if(found.length===1)return commit(found[0]);if(found.length===2){buttons.replaceChildren();const yes=el("button","primary","成る"),no=el("button","primary","成らない");yes.onclick=()=>commit(found.find(m=>m.promote));no.onclick=()=>commit(found.find(m=>!m.promote));buttons.append(yes,no);return;}from=p&&owner(p)===pos.turn?i:null;drop=null;moves=from===null?[]:shogiLegal(pos,from);draw();};}for(const p of wrap.querySelectorAll(".heldPiece"))if(p.dataset.side===pos.turn){p.classList.toggle("moveSelected",drop===p.dataset.piece);p.onclick=()=>{if(busy||pending||fxRunning)return;from=null;drop=p.dataset.piece;moves=shogiLegal(pos,null,drop);draw();};}}
+function choiceLabel(pos,usi){const label=bestMoveLabel(pos,usi);if(!label||typeof usi!=="string"||usi.includes("*"))return label;return label+"（"+usi.slice(0,1)+"一二三四五六七八九"[usi.charCodeAt(1)-97]+"）";}
+function moveEditor(q,stage,tools,commit){
+ const pos=parseSfen(q.sfen);let moves=[],from=null,drop=null,pending=false;
+ function draw(){
+  stage.replaceChildren(board(q.sfen,pos.turn));tools.replaceChildren();
+  for(const cell of stage.querySelectorAll(".cell")){
+   const i=Number(cell.dataset.square),p=pos.board.flat()[i];cell.classList.toggle("moveSelected",i===from);
+   cell.onclick=()=>{if(busy||fxRunning||pending||decoys.length>=3)return;const found=moves.filter(m=>m.to===i);
+    const done=m=>{pending=false;from=null;drop=null;moves=[];commit(toUSI(m));draw();};
+    if(found.length===1)return done(found[0]);if(found.length===2){pending=true;for(const m of found){const x=el("button","primary",m.promote?"成る":"成らない");x.onclick=()=>done(m);tools.append(x);}return;}
+    from=p&&owner(p)===pos.turn?i:null;drop=null;moves=from===null?[]:shogiLegal(pos,from);draw();};
+  }
+  for(const p of stage.querySelectorAll(".heldPiece")){if(p.dataset.side!==pos.turn)continue;p.classList.toggle("moveSelected",drop===p.dataset.piece);p.onclick=()=>{if(busy||fxRunning||pending||decoys.length>=3)return;from=null;drop=p.dataset.piece;moves=shogiLegal(pos,null,drop);draw();};}
+ }
  draw();
 }
-
+function peerWaiting(title){const w=wait(title,""),pic=el("div","waitingPortrait");if(/^data:image\/jpeg;base64,/.test(peerPhoto)){pic.style.backgroundImage='url("'+peerPhoto+'")';pic.style.backgroundSize="cover";pic.style.backgroundPosition="center";}w.prepend(pic);return w;}
 function render(){
- if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const b=el("button","primary","パスワードをコピー");b.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);b.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(b);}a.append(w);return;}
- if(s.phase==="end"){$("phase").textContent="対局終了";const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",({goal:"HP 0",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"})[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const b=el("button","primary","ロビーに戻る");b.onclick=()=>{room="";persist();lobby();};w.append(b);a.append(w);return;}
- if(s.rules!=="best-move"&&s.protocol!==3){$("phase").textContent="対戦ルール更新待ち";a.append(wait("サーバーの更新が必要です","接続は成功。次の一手に未対応です。"));return;}
+ if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";
+ if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const x=el("button","primary","パスワードをコピー");x.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);x.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(x);}a.append(w);return;}
+ if(s.phase==="end"){$("phase").textContent="対局終了";const reason={goal:s.mode==="move"?"10点先取":"HP 0",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"};const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",reason[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const x=el("button","primary","ロビーに戻る");x.onclick=()=>{room="";persist();lobby();};w.append(x);a.append(w);return;}
+ if(s.rules!=="dual"){$("phase").textContent="対戦ルール更新待ち";a.append(wait("サーバー更新待ち","接続は成功しています"));return;}
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
- if(s.phase==="answer"&&!isOwn(s)){a.dataset.layout="answer";$("phase").textContent="次の一手";const q=s.question,h=el("div","cardHead");h.append(el("span","","攻撃力"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage moveStage"),buttons=el("div","actions moveActions");a.append(h,stage,buttons);moveBoard(q,stage,buttons);return;}
- $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";if(s.phase==="answer"&&s.question){a.dataset.layout="observe";const stage=el("div","cardStage");stage.append(board(s.question.sfen));a.append(stage);}else a.append(wait("相手の出題待ち",""));
+ if(s.phase==="answer"&&!isOwn(s)){
+  a.dataset.layout="answer";$("phase").textContent=s.mode==="move"?"次の一手":"どちらが有利？";const q=s.question,h=el("div","cardHead");h.append(el("span","",s.mode==="move"?"正解 +2 pt":"攻撃力"),el("strong","",s.mode==="move"?(q.options||[]).length+"択":q.points.toLocaleString()+" pt"));const stage=el("div","cardStage"),buttons=el("div","actions "+(s.mode==="move"?"fourChoices":""));stage.append(board(q.sfen));
+  if(s.mode==="move"){const pos=parseSfen(q.sfen);for(const m of q.options||[]){const x=el("button","primary",choiceLabel(pos,m));x.onclick=()=>action("answer",m,stage);buttons.append(x);}}
+  else{const left=el("button","blackAnswer","← 先手有利"),right=el("button","whiteAnswer","後手有利 →");left.onclick=()=>action("answer","black",stage);right.onclick=()=>action("answer","white",stage);buttons.append(left,right);gesture(stage,"answer",side=>action("answer",side,stage));}a.append(h,stage,buttons);return;
+ }
+ $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";if(s.phase==="answer"&&s.question){a.dataset.layout="observe";const stage=el("div","cardStage");stage.append(board(s.question.sfen));a.append(stage);}else a.append(peerWaiting((s.names?.[1-s.me]||"相手")+"が出題中"));
 }
-function renderHand(){if(fxRunning)return;const a=$("arena"),q=state.hand[selected];a.replaceChildren();a.dataset.layout="pick";if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}const h=el("div","cardHead");h.append(el("span",q.eval>0?"blackSide":"whiteSide",bestMoveLabel(parseSfen(q.sfen),q.best)),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));const rail=el("div","handrail");state.hand.forEach((c,i)=>{const b=el("button",i===selected?"selected":"");b.setAttribute("aria-label","カード "+(i+1)+"、"+c.points+"点");b.append(el("strong","",c.points.toLocaleString()),el("small","",bestMoveLabel(parseSfen(c.sfen),c.best)));b.onclick=()=>{if(busy)return;selected=i;renderHand();};rail.append(b);});const b=el("button","primary send","↑ 出題");b.onclick=()=>action("pick",q.card,stage);a.append(h,stage,rail,b);}
+let draftTail=Promise.resolve();
+function saveDraft(q){const id=room,round=state.round,body={round,card:q.card,decoys:decoys.slice(),draft:true};draftTail=draftTail.catch(()=>{}).then(()=>{if(room===id&&state?.phase==="pick"&&state.round===round)return api("/rooms/"+id+"/pick",body);}).catch(()=>{});}
+function renderHand(){
+ if(fxRunning)return;const a=$("arena"),q=state.hand[selected];a.replaceChildren();a.dataset.layout="pick";if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}
+ const move=state.mode==="move",pos=parseSfen(q.sfen),h=el("div","cardHead");h.append(el("span",q.eval>0?"blackSide":"whiteSide",move?"正解 "+choiceLabel(pos,q.best):(q.eval>0?"先手有利 ":"後手有利 ")+q.eval),el("strong","",move?decoys.length+"/3":q.points.toLocaleString()+" pt"));const stage=el("div","cardStage"+(move?" moveStage":"")),rail=el("div","handrail");
+ state.hand.forEach((card,i)=>{const x=el("button",i===selected?"selected":"");x.setAttribute("aria-label","カード "+(i+1));x.append(el("strong","",move?String(i+1):card.points.toLocaleString()),el("small","",move?bestMoveLabel(parseSfen(card.sfen),card.best):String(card.eval)));x.onclick=()=>{if(busy)return;if(selected!==i){if(move&&decoys.length)return;selected=i;decoys=[];if(move)saveDraft(card);}renderHand();};rail.append(x);});
+ const footer=el("div","pickFooter"),x=el("button","primary send","↑ 出題"),tools=el("div","actions moveActions"),chips=el("div","decoyList");
+ const refresh=()=>{if(move)for(const [i,btn] of [...rail.children].entries())btn.disabled=decoys.length>0&&i!==selected;chips.replaceChildren();for(const m of decoys){chips.append(el("span","decoyChip",choiceLabel(pos,m)));}h.lastChild.textContent=move?decoys.length+"/3":q.points.toLocaleString()+" pt";x.textContent=move?"↑ "+(decoys.length+1)+"択で出題":"↑ 出題";};
+ x.onclick=()=>action("pick",q.card,stage);
+ if(move){moveEditor(q,stage,tools,m=>{if(m===q.best){message("正解以外の手を選んでください");return;}if(decoys.includes(m)){message("同じ手は選べません");return;}if(decoys.length>=3)return;decoys.push(m);message("");refresh();saveDraft(q);});footer.append(chips,tools,x);}
+ else{stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));footer.append(x);}refresh();a.append(h,stage,rail,footer);
+}
 persist();lobby();
