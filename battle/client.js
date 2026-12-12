@@ -1,6 +1,6 @@
 import {parseSfen,shogiLegal,applyShogi,bestMoveLabel,owner,toUSI,toSfen} from "./shogi-rules.js?v=10.18";
 // Keep online duel separate from solo records and screens.
-const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
+const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=5;
 const sharedMode=m=>m==="race"||m==="exact";
 const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(STORE)||"{}")}catch{return {}}};
@@ -61,7 +61,7 @@ async function start(action){
  if(busy)return;busy=true;message("");try{
  const code=$("code").value.trim();
  if(action!=="match"&&!/^\d{4}$/.test(code))throw Error("数字4桁のパスワードを入力してください");
- if(action!=="match"||sharedMode(chosenMode)){const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4)throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");if(sharedMode(chosenMode)&&!health.modes?.includes(chosenMode))throw Error("新しい対戦モードはサーバー更新待ちです");}
+ {const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4)throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");if((health.goal!==GOAL||health.rules!=="five")||!health.modes?.includes(chosenMode))throw Error("新しい対戦モードはサーバー更新待ちです");}
  $("code").blur();
  const payload={mode:chosenMode,name:Array.from(nameInput.value.trim()).slice(0,16).join("")};const r=action==="join"?await api("/rooms/"+code+"/join",payload):action==="create"?await api("/rooms",{code,...payload}):await api("/match",payload);
  if(action==="create"&&r.room!==code){if(typeof r.room==="string")await api("/rooms/"+r.room+"/leave").catch(()=>{});throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
@@ -103,7 +103,7 @@ function cinematic(last,own){
  {const result=el("div","roundReveal");const answerer=last.answerer===state.me?"あなた":state.names?.[last.answerer]||"相手";
  result.append(el("strong","",last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"時間切れ・不正解":last.correct?"○ 正解":"× 不正解"));
  if(last.reason!=="pick_timeout"){const picked=last.mode==="move"?last.moveLabel:last.move==="black"?"先手有利":last.move==="white"?"後手有利":null;result.append(el("span","",answerer+"："+(picked||"時間切れ")));result.append(el("span","","正解："+(last.mode==="eval"?(last.eval>0?"先手有利":"後手有利")+" "+last.eval:last.bestLabel||"—")));if(last.mode==="eval")result.append(el("span","","最善手 "+(last.bestLabel||"—")));}
- result.append(el("strong","",(state.names?.[last.player]||(own?"あなた":"相手"))+(last.mode==="move"?" +"+last.points+" pt":last.points?" 攻撃 "+last.points+" HP":" ダメージなし")));scene.append(result);}
+ result.append(el("strong","",(state.names?.[last.player]||(own?"あなた":"相手"))+(last.reason==="pick_timeout"?" 勝利":last.points?" +"+last.points+" pt":"")));scene.append(result);}
  a.append(scene);
  $("phase").textContent=last.mode==="move"?(last.correct?"正解":last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":"不正解"):last.correct===true?(own?"攻撃":"被弾"):last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":"不正解";$("clock").textContent="";$("timebar").style.width="0%";
 }
@@ -116,13 +116,12 @@ function finishScene(){
  }
  document.querySelectorAll(".cinematicHit").forEach(e=>e.classList.remove("cinematicHit"));$("attackFx").replaceChildren();$("scoreboard").classList.remove("hitSelf","hitOther");if(impactHandle){impactHandle.stop();impactHandle=null;}nextAttack();}
 function nextAttack(){if(!fxQueue.length){fxRunning=false;renderKey="";renderLatest();return;}fxRunning=true;const {last,own}=fxQueue.shift(),epoch=++fxEpoch;cinematic(last,own);revealUntil=performance.now()+REVEAL_MS;answerCue(last.reason==="pick_timeout"?own:!!last.correct);
- if(sharedMode(last.mode)||last.mode==="move"){setTimeout(()=>{if(epoch===fxEpoch)finishScene();},REVEAL_MS);return;}
- if(last.mode==="eval"&&Number.isFinite(last.points)&&last.points>0){setTimeout(()=>{if(epoch===fxEpoch)attackEffect(last,own);},180);}
+ if(Number.isFinite(last.points)&&last.points>0){setTimeout(()=>{if(epoch===fxEpoch)attackEffect(last,own);},180);}
  else setTimeout(()=>{if(epoch===fxEpoch)finishScene();},REVEAL_MS);
 }
 
 function attackEffect(last,own){
- const tier=volleyPlan(last.points),side=last.side==="black"||last.side==="white"?last.side:last.eval>0?"black":"white",layer=$("attackFx"),token=++fxEpoch;
+ const tier=volleyPlan(3000),side="white",layer=$("attackFx"),token=++fxEpoch;
  layer.replaceChildren();layer.dataset.side=side;layer.dataset.direction=own?"out":"in";
  const bounds=layer.getBoundingClientRect(),w=bounds.width,h=bounds.height;if(w<=0||h<=0){finishScene();return;}
  const center=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {x:r.left+r.width/2-bounds.left,y:r.top+r.height/2-bounds.top};};
@@ -139,9 +138,8 @@ function attackEffect(last,own){
 }
 
 const isOwn=s=>s.picker===s.me;
-function hpFromState(s,i){return Math.max(0,Math.min(GOAL,s.protocol===3?s.scores[i]:GOAL-s.scores[1-i]));}
 function saveOnlineResult(s){if(s.phase!=="end"||!s.matchId||![0,1].includes(s.winner)||s.connected!==2||!["move","eval","race","exact"].includes(s.mode))return;try{const key="kigan-online-results-v1",records=JSON.parse(localStorage.getItem(key)||"{}");if(Object.prototype.hasOwnProperty.call(records,s.matchId))return;records[s.matchId]={mode:s.mode,win:s.winner===s.me};localStorage.setItem(key,JSON.stringify(records));}catch{}}
-function apply(s){if(s.room!==room||watchRoom)return;if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;if(raceAnimating){if(!racePending||s.now>=racePending.now)racePending=s;return;}if(s.mode==="race"&&s.raceMove){const e=s.raceMove,key=e.round+":"+e.attempt;if(key!==raceSeen){raceSeen=key;if(state?.phase==="answer"&&state.round===e.round&&!fxRunning){raceAnimating=true;racePending=s;const gen=generation;showRaceMove(e,state.names).catch(()=>{}).finally(()=>{if(gen!==generation)return;raceAnimating=false;const next=racePending;racePending=null;if(next)apply(next);});return;}}}if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;saveOnlineResult(s);clockOffset=s.now-Date.now();const point=s.mode!=="eval",goal=sharedMode(s.mode)?5:10,mine=point?s.scores[s.me]:hpFromState(s,s.me),theirs=point?s.scores[1-s.me]:hpFromState(s,1-s.me);const role=i=>Number.isInteger(s.sente)?(i===s.sente?"▲ 先手":"△ 後手"):"—";$("mySide").textContent=role(s.me);$("peerSide").textContent=role(1-s.me);$("myName").textContent=s.names?.[s.me]||"あなた";$("peerName").textContent=s.names?.[1-s.me]||"相手";$("mine").textContent=mine.toLocaleString()+(point?"/"+goal:"");$("theirs").textContent=theirs.toLocaleString()+(point?"/"+goal:"");$("mybar").style.width=(point?mine/goal*100:mine/100)+"%";$("theirbar").style.width=(point?theirs/goal*100:theirs/100)+"%";$("roundNumber").textContent=s.round>0?"第"+s.round+"問":"";
+function apply(s){if(s.room!==room||watchRoom)return;if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;if(raceAnimating){if(!racePending||s.now>=racePending.now)racePending=s;return;}if(s.mode==="race"&&s.raceMove){const e=s.raceMove,key=e.round+":"+e.attempt;if(key!==raceSeen){raceSeen=key;if(state?.phase==="answer"&&state.round===e.round&&!fxRunning){raceAnimating=true;racePending=s;const gen=generation;showRaceMove(e,state.names).catch(()=>{}).finally(()=>{if(gen!==generation)return;raceAnimating=false;const next=racePending;racePending=null;if(next)apply(next);});return;}}}if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;saveOnlineResult(s);clockOffset=s.now-Date.now();const point=true,goal=GOAL,mine=s.scores[s.me],theirs=s.scores[1-s.me];const role=i=>Number.isInteger(s.sente)?(i===s.sente?"▲ 先手":"△ 後手"):"—";$("mySide").textContent=role(s.me);$("peerSide").textContent=role(1-s.me);$("myName").textContent=s.names?.[s.me]||"あなた";$("peerName").textContent=s.names?.[1-s.me]||"相手";$("mine").textContent=mine.toLocaleString()+(point?"/"+goal:"");$("theirs").textContent=theirs.toLocaleString()+(point?"/"+goal:"");$("mybar").style.width=(point?mine/goal*100:mine/100)+"%";$("theirbar").style.width=(point?theirs/goal*100:theirs/100)+"%";$("roundNumber").textContent=s.round>0?"第"+s.round+"問":"";
  const pending=new Map();for(const l of [...(Array.isArray(s.results)?s.results:[]),...(s.last?[s.last]:[])])if(Number.isInteger(l.round)&&l.round>lastFeedbackRound)pending.set(l.round,l);
  const events=[...pending.values()].sort((a,b)=>a.round-b.round);
  for(const l of events){lastFeedbackRound=l.round;persist();}
@@ -261,7 +259,7 @@ function chooseMoveBoard(arena){
  choose.setAttribute("aria-label","この局面を選ぶ");
 
  function draw(){
-  stage.replaceChildren(board(candidates[selected].sfen));if(state.mode==="eval"){const card=candidates[selected];$("phase").textContent="局面を選ぶ · "+(card.eval>0?"+":"")+card.eval+" / "+card.points+" HP";}
+  stage.replaceChildren(board(candidates[selected].sfen));if(state.mode==="eval"){const card=candidates[selected];$("phase").textContent="局面を選ぶ · "+(card.eval>0?"+":"")+card.eval;}
   count.textContent=(selected+1)+" / "+candidates.length;sendWatchLive({card:candidates[selected].card,editing:false});
  }
  function step(direction){
@@ -358,9 +356,9 @@ $("watchCode").oninput=()=>{$("watchCode").value=$("watchCode").value.replace(/[
 $("watchStart").onclick=async()=>{if(busy)return;const code=$("watchCode").value.trim();if(!/^\d{4}$/.test(code)){message("数字4桁のパスワードを入力してください");return;}busy=true;try{const s=await api("/rooms/"+code+"/watch",null,"GET");if(!s.watch)throw Error("観戦できる部屋がありません");clearAttack();resetProfiles();generation++;clearTimeout(pollTimer);state=null;polling=false;stopWatch();watchRoom=code;watchMatch=s.matchId;document.body.dataset.watching="true";document.querySelector("header h1").textContent="観戦モード";$("lobby").hidden=true;$("battle").hidden=false;$("quit").hidden=false;$("homeLink").textContent="‹ 戻る";$("watchCode").blur();message("");await watchApply(s,true);if(s.phase!=="end")watchTimer=setTimeout(watchPoll,750);}catch(e){message(friendly(e));}finally{busy=false;}};
 async function watchPoll(){const gen=watchGen,id=watchRoom;if(!id)return;try{const s=await api("/rooms/"+id+"/watch",null,"GET");if(gen!==watchGen)return;if(watchMatch&&s.matchId!==watchMatch){message("観戦していた対戦は終了しました");watchState={...watchState,phase:"end"};return;}await watchApply(s);message("");}catch(e){if(gen===watchGen)message("観戦を再接続しています");}finally{if(gen===watchGen&&watchRoom&&watchState?.phase!=="end")watchTimer=setTimeout(watchPoll,750);}}
 async function watchApply(s,initial=false){
- if(!s.watch)return;const move=s.raceMove;if(move){const key=move.round+":"+move.attempt;if(key!==watchRaceSeen){watchRaceSeen=key;if(!initial&&watchState?.round===move.round){const gen=watchGen;watchAnimating=true;try{await showRaceMove(move,s.names);}catch{}finally{if(gen===watchGen)watchAnimating=false;}if(gen!==watchGen)return;watchKey="";}}}watchState=s;watchOffset=s.now-Date.now();const goal=s.mode==="eval"?10000:sharedMode(s.mode)?5:10;
+ if(!s.watch)return;const move=s.raceMove;if(move){const key=move.round+":"+move.attempt;if(key!==watchRaceSeen){watchRaceSeen=key;if(!initial&&watchState?.round===move.round){const gen=watchGen;watchAnimating=true;try{await showRaceMove(move,s.names);}catch{}finally{if(gen===watchGen)watchAnimating=false;}if(gen!==watchGen)return;watchKey="";}}}watchState=s;watchOffset=s.now-Date.now();const goal=GOAL;
  for(const [i,name,side,score,bar,cls] of [[0,"myName","mySide","mine","mybar",".self"],[1,"peerName","peerSide","theirs","theirbar",".opponent"]]){
-  $(name).textContent=s.names?.[i]||"参加待ち";$(side).textContent=s.sente==null?"—":s.sente===i?"▲ 先手":"△ 後手";$(score).textContent=(s.scores[i]??0).toLocaleString()+(s.mode==="eval"?"":"/"+goal);$(bar).style.width=100*(s.scores[i]??0)/goal+"%";document.querySelector(".scoreboard "+cls).classList.toggle("watchActive",s.phase==="pick"&&s.picker===i||s.phase==="answer"&&s.mode!=="exact"&&(s.mode==="race"?s.picker===i:s.picker!==i));
+  $(name).textContent=s.names?.[i]||"参加待ち";$(side).textContent=s.sente==null?"—":s.sente===i?"▲ 先手":"△ 後手";$(score).textContent=(s.scores[i]??0).toLocaleString()+("/"+goal);$(bar).style.width=100*(s.scores[i]??0)/goal+"%";document.querySelector(".scoreboard "+cls).classList.toggle("watchActive",s.phase==="pick"&&s.picker===i||s.phase==="answer"&&s.mode!=="exact"&&(s.mode==="race"?s.picker===i:s.picker!==i));
  }
  $("roundNumber").textContent=s.round?"第"+s.round+"問":"";
  if(s.last&&s.last.round>watchLast){watchLast=s.last.round;if(!initial||s.phase==="end"){watchRevealUntil=Date.now()+2000;watchKey="";renderWatch();return;}}
@@ -374,15 +372,15 @@ const signed=v=>Number.isFinite(v)?(v>0?"+":"")+v:"—";
 function renderWatch(){
  const s=watchState;if(!s||watchAnimating)return;const a=$("arena"),reveal=watchRevealUntil>Date.now(),key=[s.matchId,s.phase,s.round,s.picker,s.attempt,s.submitted?.join(),!!s.question,reveal,JSON.stringify(s.live),JSON.stringify(s.draft),JSON.stringify(s.answers)].join(":");if(key===watchKey)return;watchKey=key;a.replaceChildren();a.dataset.layout="wait";
  const n=i=>s.names?.[i]||"棋士";
- if(reveal&&s.last){const l=s.last,p=el("div","watchReveal");$("phase").textContent="第"+l.round+"問 結果";p.append(el("strong","",l.reason==="pick_timeout"?"出題時間切れ":l.reason==="answer_timeout"?"時間切れ":l.mode==="exact"||l.mode==="race"?(l.player==null?"引き分け":n(l.player)+" 獲得"):l.correct?"正解":"不正解"));if(l.eval!=null)p.append(el("span","","評価値 "+(l.eval>0?"+":"")+l.eval));if(l.bestLabel)p.append(el("span","","最善手 "+l.bestLabel));if(l.mode==="exact")for(const i of [0,1])p.append(el("span","",n(i)+"："+(l.answers?.[i]==null?"未回答":l.answers[i]+" ／ 誤差 "+l.errors[i])));else if(l.mode==="eval"&&l.answerer!=null)p.append(el("span","",n(l.answerer)+"："+(l.move==="black"?"先手有利":l.move==="white"?"後手有利":"未回答")));else if(l.moveLabel)p.append(el("span","",n(l.answerer)+"："+l.moveLabel));if(l.player!=null&&l.points>0)p.append(el("span","watchRevealScore",n(l.player)+(l.mode==="eval"?" 攻撃 ":" +")+l.points+(l.mode==="eval"?" HP":" pt")));a.append(p);return;}
+ if(reveal&&s.last){const l=s.last,p=el("div","watchReveal");$("phase").textContent="第"+l.round+"問 結果";p.append(el("strong","",l.reason==="pick_timeout"?"出題時間切れ":l.reason==="answer_timeout"?"時間切れ":l.mode==="exact"||l.mode==="race"?(l.player==null?"引き分け":n(l.player)+" 獲得"):l.correct?"正解":"不正解"));if(l.eval!=null)p.append(el("span","","評価値 "+(l.eval>0?"+":"")+l.eval));if(l.bestLabel)p.append(el("span","","最善手 "+l.bestLabel));if(l.mode==="exact")for(const i of [0,1])p.append(el("span","",n(i)+"："+(l.answers?.[i]==null?"未回答":l.answers[i]+" ／ 誤差 "+l.errors[i])));else if(l.mode==="eval"&&l.answerer!=null)p.append(el("span","",n(l.answerer)+"："+(l.move==="black"?"先手有利":l.move==="white"?"後手有利":"未回答")));else if(l.moveLabel)p.append(el("span","",n(l.answerer)+"："+l.moveLabel));if(l.player!=null&&l.points>0)p.append(el("span","watchRevealScore",n(l.player)+" +"+l.points+" pt"));a.append(p);return;}
  if(s.phase==="end"){$("phase").textContent="対局終了";a.append(wait(s.winner==null?"対局終了":n(s.winner)+" の勝利","観戦終了"));return;}
  if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";a.append(wait("対戦開始待ち",""));return;}
- if(s.phase==="pick"){$("phase").textContent=n(s.picker)+" が出題中";const hand=s.hand||[],card=hand.find(c=>c.card===s.live?.card)||hand.find(c=>c.card===s.draft?.card)||hand[0];if(!card){a.append(wait(n(s.picker)+" が局面を選択中",""));return;}a.dataset.layout="watchBoard";const stage=el("div","cardStage"),footer=el("div","watchFooter");stage.append(board(card.sfen));const index=hand.indexOf(card);footer.append(el("span","watchPickStatus",(s.live?.editing?"出題準備":"候補閲覧")+" "+(index+1)+" / "+hand.length+"　評価値 "+signed(card.eval)),el("span","watchTruth","最善手 "+(card.bestLabel||"—")+(s.mode==="eval"?" ／ 攻撃力 "+card.points+" HP":"")));if(s.mode==="move"){const ds=s.draft?.card===card.card?s.draft.decoys||[]:[];footer.append(el("span","watchDecoys","誤答候補："+(ds.length?ds.map(m=>choiceLabel(parseSfen(card.sfen),m)).join(" ／ "):"未選択")));}a.append(stage,footer);return;}
+ if(s.phase==="pick"){$("phase").textContent=n(s.picker)+" が出題中";const hand=s.hand||[],card=hand.find(c=>c.card===s.live?.card)||hand.find(c=>c.card===s.draft?.card)||hand[0];if(!card){a.append(wait(n(s.picker)+" が局面を選択中",""));return;}a.dataset.layout="watchBoard";const stage=el("div","cardStage"),footer=el("div","watchFooter");stage.append(board(card.sfen));const index=hand.indexOf(card);footer.append(el("span","watchPickStatus",(s.live?.editing?"出題準備":"候補閲覧")+" "+(index+1)+" / "+hand.length+"　評価値 "+signed(card.eval)),el("span","watchTruth","最善手 "+(card.bestLabel||"—")+""));if(s.mode==="move"){const ds=s.draft?.card===card.card?s.draft.decoys||[]:[];footer.append(el("span","watchDecoys","誤答候補："+(ds.length?ds.map(m=>choiceLabel(parseSfen(card.sfen),m)).join(" ／ "):"未選択")));}a.append(stage,footer);return;}
  $("phase").textContent=s.mode==="exact"?"絶対感覚":s.mode==="race"?n(s.picker)+" の手番":n(1-s.picker)+" が回答中";
  if(!s.question){a.append(wait("局面準備中",""));return;}
  a.dataset.layout="watchBoard";const stage=el("div","cardStage");stage.append(board(s.question.sfen));const footer=el("div","watchFooter");
  if(s.mode==="move"){const list=el("div","watchChoices"),pos=parseSfen(s.question.sfen);for(const m of s.question.options||[])list.append(el("span",m===s.question.best?"watchCorrectChoice":"",choiceLabel(pos,m)));footer.append(list);}
- else if(s.mode==="eval")footer.append(el("span","","先手有利 ／ 後手有利　攻撃力 "+s.question.points+" HP"));
+ else if(s.mode==="eval")footer.append(el("span","","先手有利 ／ 後手有利　正解 +1 pt"));
  else if(s.mode==="exact"){const values=el("div","watchValues");for(const i of [0,1]){const v=s.answers?.[i]??s.live?.values?.[i],item=el("div","watchValue");item.append(el("small","",n(i)+(s.submitted?.[i]?"・確定":"・入力中")),el("strong","",signed(v)));values.append(item);}footer.append(values);}
  else footer.append(el("span","","最善手を探しています"));
  if(s.question.bestLabel)footer.append(el("span","watchTruth","正解 "+signed(s.question.eval)+" ／ 最善手 "+s.question.bestLabel));
@@ -397,12 +395,12 @@ function peerWaiting(title){
 function render(){
  if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";
  if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const x=el("button","primary","パスワードをコピー");x.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);x.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(x);}a.append(w);return;}
- if(s.phase==="end"){$("phase").textContent="対局終了";const reason={goal:sharedMode(s.mode)?"5点先取":s.mode==="move"?"10点先取":"HP 0",pick_timeout:"出題時間切れ・即敗北",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"};const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",reason[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const x=el("button","primary","ロビーに戻る");x.onclick=()=>{room="";persist();lobby();};w.append(x);a.append(w);return;}
- if(s.rules!=="dual"){$("phase").textContent="対戦ルール更新待ち";a.append(wait("サーバー更新待ち","接続は成功しています"));return;}
+ if(s.phase==="end"){$("phase").textContent="対局終了";const reason={goal:"5点先取",pick_timeout:"出題時間切れ・即敗北",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"};const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",reason[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const x=el("button","primary","ロビーに戻る");x.onclick=()=>{room="";persist();lobby();};w.append(x);a.append(w);return;}
+ if(s.rules!=="five"){$("phase").textContent="対戦ルール更新待ち";a.append(wait("サーバー更新待ち","接続は成功しています"));return;}
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
  if(s.phase==="answer"&&sharedMode(s.mode)){renderShared(s,a);return;}
  if(s.phase==="answer"&&!isOwn(s)){
-  a.dataset.layout="answer";$("phase").textContent=s.mode==="move"?"次の一手":"どちらが有利？";const q=s.question,h=el("div","cardHead");h.append(el("span","",s.mode==="move"?"正解 +2 pt":"攻撃力"),el("strong","",s.mode==="move"?(q.options||[]).length+"択":q.points.toLocaleString()+" pt"));const stage=el("div","cardStage"),buttons=el("div","actions "+(s.mode==="move"?"fourChoices":""));stage.append(board(q.sfen));
+  a.dataset.layout="answer";$("phase").textContent=s.mode==="move"?"次の一手":"どちらが有利？";const q=s.question,h=el("div","cardHead");h.append(el("span","","正解 +1 pt"),el("strong","",s.mode==="move"?(q.options||[]).length+"択":"1 pt"));const stage=el("div","cardStage"),buttons=el("div","actions "+(s.mode==="move"?"fourChoices":""));stage.append(board(q.sfen));
   if(s.mode==="move"){const pos=parseSfen(q.sfen);for(const m of q.options||[]){const x=el("button","primary",choiceLabel(pos,m));x.onclick=()=>{if(busy||fxRunning)return;for(const btn of buttons.children)btn.classList.toggle("chosenAnswer",btn===x);action("answer",m,stage);};buttons.append(x);}}
   else{const left=el("button","blackAnswer","← 先手有利"),right=el("button","whiteAnswer","後手有利 →");left.onclick=()=>action("answer","black",stage);right.onclick=()=>action("answer","white",stage);buttons.append(left,right);gesture(stage,"answer",side=>action("answer",side,stage));}a.append(h,stage,buttons);return;
  }

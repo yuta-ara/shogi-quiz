@@ -1,18 +1,12 @@
 import {parseSfen,verifiedBest,toUSI,bestMoveLabel,shogiLegal,owner} from "./shogi-rules.js";
 // Server-authoritative room state. No answer or hand leaks to the other player.
-const GOAL=10000, MOVE_GOAL=10, PICK_MS=30000, MOVE_PICK_MS=30000, ANSWER_MS=30000, GRACE=20000, WAIT_MS=300000;
+const MATCH_GOAL=5, PICK_MS=30000, MOVE_PICK_MS=30000, ANSWER_MS=30000, GRACE=20000, WAIT_MS=300000;
 const modeOf=x=>["move","eval","race","exact"].includes(x)?x:"move";
 const RACE_TURN_MS=10000;
-const sharedMode=m=>m==="race"||m==="exact",SHARED_GOAL=5;
+const sharedMode=m=>m==="race"||m==="exact",SHARED_GOAL=MATCH_GOAL;
 const cleanName=x=>typeof x==="string"?Array.from(x.trim()).slice(0,16).join(""):"";
 const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
-// Absolute AI evaluation difference is a difficulty proxy, not measured player accuracy.
-export function pointsFor(score){
- const a=Math.abs(score),anchors=[[1,3000],[10,2900],[50,2700],[100,2400],[300,1800],[600,1300],[1200,800],[2400,350],[3000,150]];
- if(a<=1)return 3000;
- for(let i=1;i<anchors.length;i++){const [x,y]=anchors[i-1],[u,v]=anchors[i];if(a<=u)return Math.round((y+(v-y)*(a-x)/(u-x))/10)*10;}
- return 150;
-}
+// Every scored round awards exactly one point.
 const cache=new Map();
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(message,status=400)=>json({error:message},status);
@@ -38,7 +32,7 @@ async function deal(env,used,mode){
  for(const range of choices){
   const bin=range[0]+100*rand((range[1]-range[0])/100+1);
   const a=await rows(env,bin);const start=rand(a.length);
-  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{{const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||(mode==="move"&&!hasThreeMoves(pos)))continue;if(mode==="exact"&&Math.abs(q.eval_black)>3000)continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:mode==="eval"?pointsFor(q.eval_black):2});break;}}
+  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{{const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||(mode==="move"&&!hasThreeMoves(pos)))continue;if(mode==="exact"&&Math.abs(q.eval_black)>3000)continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:1});break;}}
   if(hand.length===0)throw Error("問題が不足しています");
  }
  if(hand.length!==count)throw Error("問題が不足しています");
@@ -54,25 +48,23 @@ function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MA
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
  const own=s.phase==="pick"&&s.picker===i,mode=modeOf(s.mode),q=s.question,shared=sharedMode(mode);
- return {rules:"dual",mode,room:s.room,matchId:s.matchId||null,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,raceMove:mode==="race"?s.raceMove||null:null,attempt:shared?s.attempt||0:0,readyAt:shared?s.readyAt||0:0,submitted:mode==="exact"?(s.answers||[null,null]).map(v=>v!==null):null,sente:Number.isInteger(s.sente)?s.sente:null,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(!shared&&s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ return {rules:"five",goal:MATCH_GOAL,mode,room:s.room,matchId:s.matchId||null,me:i,phase:s.phase,picker:s.picker,scores:s.scores.slice(),round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,raceMove:mode==="race"?s.raceMove||null:null,attempt:shared?s.attempt||0:0,readyAt:shared?s.readyAt||0:0,submitted:mode==="exact"?(s.answers||[null,null]).map(v=>v!==null):null,sente:Number.isInteger(s.sente)?s.sente:null,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(!shared&&s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 // Read-only projection: neither access tokens, private choices nor pending numeric answers leave the room.
 function watchView(s,now){
  const mode=modeOf(s.mode),q=s.question,shown=s.phase==="answer"&&q&&(!sharedMode(mode)||now>=(s.readyAt||0));
  const l=s.last,live=s.watchLive?.round===s.round?s.watchLive:null;
- return {watch:true,live,hand:s.phase==="pick"?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best,bestLabel:choiceLabel(parseSfen(c.sfen),c.best)})):[],draft:s.phase==="pick"?s.draft||null:null,answers:mode==="exact"?(s.answers||[null,null]).slice():null,room:s.room,matchId:s.matchId||null,mode,phase:s.phase,round:s.round,picker:s.picker,sente:s.sente??null,attempt:s.attempt||0,readyAt:s.readyAt||0,now,deadline:s.deadline,connected:s.players.length,names:s.players.map((p,i)=>p.name||("棋士"+(i+1))),scores:s.scores.slice(),winner:s.winner??null,reason:s.reason??null,submitted:mode==="exact"?(s.answers||[null,null]).map(v=>v!==null):null,question:shown?{sfen:q.sfen,points:q.points,eval:q.eval,best:q.best,bestLabel:choiceLabel(parseSfen(q.sfen),q.best),...(mode==="move"?{options:(q.options||[]).slice()}: {})}:null,raceMove:s.raceMove||null,last:l?{round:l.round,mode:l.mode,player:l.player,answerer:l.answerer,correct:l.correct,reason:l.reason,points:l.points,eval:l.eval,bestLabel:l.bestLabel,moveLabel:l.moveLabel,move:l.move,options:l.options,answers:l.answers,errors:l.errors,sfen:l.sfen}:null};
+ return {watch:true,goal:MATCH_GOAL,live,hand:s.phase==="pick"?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best,bestLabel:choiceLabel(parseSfen(c.sfen),c.best)})):[],draft:s.phase==="pick"?s.draft||null:null,answers:mode==="exact"?(s.answers||[null,null]).slice():null,room:s.room,matchId:s.matchId||null,mode,phase:s.phase,round:s.round,picker:s.picker,sente:s.sente??null,attempt:s.attempt||0,readyAt:s.readyAt||0,now,deadline:s.deadline,connected:s.players.length,names:s.players.map((p,i)=>p.name||("棋士"+(i+1))),scores:s.scores.slice(),winner:s.winner??null,reason:s.reason??null,submitted:mode==="exact"?(s.answers||[null,null]).map(v=>v!==null):null,question:shown?{sfen:q.sfen,points:q.points,eval:q.eval,best:q.best,bestLabel:choiceLabel(parseSfen(q.sfen),q.best),...(mode==="move"?{options:(q.options||[]).slice()}: {})}:null,raceMove:s.raceMove||null,last:l?{round:l.round,mode:l.mode,player:l.player,answerer:l.answerer,correct:l.correct,reason:l.reason,points:l.points,eval:l.eval,bestLabel:l.bestLabel,moveLabel:l.moveLabel,move:l.move,options:l.options,answers:l.answers,errors:l.errors,sfen:l.sfen}:null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
-async function startPick(s,env,picker,now){s.watchLive=null;if(sharedMode(s.mode)){const [q]=await deal(env,s.used,s.mode);const previous=s.round;s.round++;s.picker=picker;s.question=q;s.used.push(q.source);s.hand=[];s.draft=null;s.attempt=0;s.answers=[null,null];s.phase="answer";s.readyAt=Date.now()+(previous?(s.mode==="race"?3200:2400):0);s.deadline=s.readyAt+(s.mode==="race"?RACE_TURN_MS:ANSWER_MS);return;}const hand=await deal(env,s.used,s.mode);const revealDelay=s.round?2000:0;s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+revealDelay+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
+async function startPick(s,env,picker,now){s.watchLive=null;if(sharedMode(s.mode)){const [q]=await deal(env,s.used,s.mode);const previous=s.round;s.round++;s.picker=picker;s.question=q;s.used.push(q.source);s.hand=[];s.draft=null;s.attempt=0;s.answers=[null,null];s.phase="answer";s.readyAt=Date.now()+(previous?(s.mode==="race"?3600:2900):0);s.deadline=s.readyAt+(s.mode==="race"?RACE_TURN_MS:ANSWER_MS);return;}const hand=await deal(env,s.used,s.mode);const revealDelay=s.round?2900:0;s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+revealDelay+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
 function pick(s,c,now,options){s.question={...c,options};s.watchLive=null;s.draft=null;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
 function choiceLabel(pos,usi){const label=bestMoveLabel(pos,usi);if(!label||typeof usi!=="string"||usi.includes("*"))return label;return label+"（"+usi.slice(0,1)+"一二三四五六七八九"[usi.charCodeAt(1)-97]+"）";}
 function applyRound(s,move,now){
  const q=s.question,i=1-s.picker,mode=s.mode,correct=mode==="move"?move===q.best:move===(q.eval>0?"black":"white"),side=parseSfen(q.sfen).turn;
- let player=i,points=0;
- if(mode==="move"){player=correct?i:s.picker;points=correct?2:1;s.scores[player]=Math.min(MOVE_GOAL,s.scores[player]+points);}
- else{player=correct?i:s.picker;const target=1-player;points=correct?q.points:Math.ceil(s.scores[target]/2);points=Math.min(s.scores[target],points);s.scores[target]=Math.max(0,s.scores[target]-points);}
+ const player=correct?i:s.picker,points=1;s.scores[player]=Math.min(MATCH_GOAL,s.scores[player]+1);
  recordResult(s,{round:s.round,player,answerer:i,correct,side,move,best:q.best,bestLabel:q.best?choiceLabel(parseSfen(q.sfen),q.best):null,moveLabel:mode==="move"&&move?choiceLabel(parseSfen(q.sfen),move):null,eval:q.eval,points,options:mode==="move"?(q.options||[]).slice():null,sfen:q.sfen,reason:move===null?"answer_timeout":"answer",mode});
- if(mode==="move"?s.scores[player]>=MOVE_GOAL:s.scores[1-player]===0){finish(s,player,"goal");return true;}return false;
+ if(s.scores[player]>=MATCH_GOAL){finish(s,player,"goal");return true;}return false;
 }
 async function settleShared(s,env,player,reason,move=null){
  const q=s.question,mode=s.mode,points=player===null?0:1;
@@ -96,12 +88,12 @@ async function settleExact(s,env,reason){
 }
 async function answer(s,env,move,now){const i=1-s.picker;if(!applyRound(s,move,now))await startPick(s,env,i,now);}
 async function pickTimeout(s,env,now){
- if(s.mode==="eval"){const i=1-s.picker,points=s.scores[s.picker];s.scores[s.picker]=0;recordResult(s,{round:s.round,player:i,answerer:null,correct:null,points,reason:"pick_timeout",mode:s.mode});finish(s,i,"pick_timeout");return;}
- if(s.mode==="move"&&s.hand.length){const c=s.hand.find(x=>x.card===s.draft?.card)||s.hand[0];const options=buildOptions(c,s.draft?.card===c.card?s.draft.decoys:[])||buildOptions(c,[]);pick(s,c,now,options);return;}const i=1-s.picker,points=s.mode==="move"?1:Math.max(0,...s.hand.map(c=>c.points));
- if(s.mode==="move")s.scores[i]=Math.min(MOVE_GOAL,s.scores[i]+points);else s.scores[1-i]=Math.max(0,s.scores[1-i]-points);
- recordResult(s,{round:s.round,player:i,answerer:null,correct:null,points,reason:"pick_timeout",mode:s.mode});
- if(s.mode==="move"?s.scores[i]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,i,"goal");return;}await startPick(s,env,i,now);
+ const winner=1-s.picker;
+ // A missed question selection forfeits the match, without inventing points.
+ recordResult(s,{round:s.round,player:winner,answerer:null,correct:null,points:0,reason:"pick_timeout",mode:s.mode});
+ finish(s,winner,"pick_timeout");
 }
+
 export class BattleRoom {
  constructor(ctx,env){this.ctx=ctx;this.env=env;this.tail=Promise.resolve();}
  fetch(req){const task=this.tail.then(()=>this.handle(req));this.tail=task.catch(()=>{});return task.catch(e=>fail(e.message||"サーバーエラー",503));}
@@ -129,12 +121,12 @@ export class BattleRoom {
     const reusable=validCode(body.room)&&(s.phase==="end"||(s.phase==="wait"&&(now>=s.deadline||now-s.players[0].seen>GRACE))||(s.players.length===2&&s.players.every(p=>now-p.seen>GRACE)));
     if(!reusable){if(s.players[0].token===token&&s.phase==="wait")return json(view(s,0,now));return fail("このパスワードは使用中です。別の4桁を入力してください",409);}
    }
-   const mode=modeOf(body.mode);s={protocol:4,mode,room:body.room,matchId:crypto.randomUUID(),players:[{token,seen:now,name:cleanName(body.name)}],scores:mode==="eval"?[GOAL,GOAL]:[0,0],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
+   const mode=modeOf(body.mode);s={protocol:5,mode,room:body.room,matchId:crypto.randomUUID(),players:[{token,seen:now,name:cleanName(body.name)}],scores:[0,0],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
    await this.ctx.storage.put("state",s);return json(view(s,0,now));
   }
   if(!s)return fail("ルームがありません",404);
-  if(action==="watch"){if(req.method!=="GET"||!validCode(s.room)||s.protocol!==4)return fail("観戦できる部屋がありません",404);return json(watchView(s,now));}
-  if(s.protocol!==4){finish(s,null,"upgrade");s.mode="eval";s.scores=[GOAL,GOAL];s.protocol=4;await this.ctx.storage.put("state",s);}
+  if(action==="watch"){if(req.method!=="GET"||!validCode(s.room)||s.protocol!==5)return fail("観戦できる部屋がありません",404);return json(watchView(s,now));}
+  if(s.protocol!==5){finish(s,null,"upgrade");s.scores=[0,0];s.last=null;s.results=[];s.protocol=5;await this.ctx.storage.put("state",s);}
   if(s.phase==="pick"&&s.mode==="move"&&s.draft?.decoys?.length>2){s.draft.decoys=s.draft.decoys.slice(0,2);await this.ctx.storage.put("state",s);}
   let i=s.players.findIndex(p=>p.token===token);
   if(action==="join"&&i<0){
@@ -183,7 +175,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.32",spectatorVersion:2,raceTurnMs:RACE_TURN_MS,modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"five",goal:MATCH_GOAL,moveGoal:MATCH_GOAL,release:"10.34",spectatorVersion:2,raceTurnMs:RACE_TURN_MS,modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:await req.text()});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){

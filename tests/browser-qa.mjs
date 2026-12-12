@@ -38,14 +38,14 @@ try{
     {
      const pattern='https://kigan-battle.businesswar-play-7f2.workers.dev/**';
      const hand=Array.from({length:5},(_,i)=>({card:'test-'+i,sfen:'4k4/'+[i,'p',8-i].filter(Boolean).join('')+'/9/9/9/9/9/9/4K4 b S 1',best:'S*7d',eval:200,points:2}));
-     const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+30000,names:['甲','乙'],sente:0,hand,draft:null,question:null,results:[]};
+     const snap={rules:'five',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+30000,names:['甲','乙'],sente:0,hand,draft:null,question:null,results:[]};
      const calls=[];
      await page.route(pattern,async route=>{
       const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
       const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
       if(method==='OPTIONS'){await route.fulfill({status:204,headers});return;}
       const body=method==='POST'?(req.postDataJSON()||{}):{};let out={...snap,now:Date.now()};
-      if(path==='/health')out={ok:true,roomCodeDigits:4};
+      if(path==='/health')out={ok:true,roomCodeDigits:4,goal:5,rules:'five',modes:['move','eval','race','exact']};
       else if(path.endsWith('/pick')){calls.push(body);if(body.draft)snap.draft={card:body.card,decoys:body.decoys};else{snap.phase='answer';snap.question={...hand[0],options:[hand[0].best,...body.decoys]};}out={...snap,now:Date.now()};}
       await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(out)});
      });
@@ -114,7 +114,7 @@ try{
     const req=route.request(),path=new URL(req.url()).pathname,method=req.method(),headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
     if(method==='OPTIONS'){await route.fulfill({status:204,headers});return;}
     let out={...shot,now:Date.now()};const body=method==='POST'?(req.postDataJSON()||{}):{};
-    if(path==='/health')out={ok:true,roomCodeDigits:4,modes:['eval','move','race','exact']};
+    if(path==='/health')out={ok:true,roomCodeDigits:4,goal:5,rules:'five',modes:['eval','move','race','exact']};
     else if(path.endsWith('/answer')){sent.push(body);if(mode==='exact')shot.submitted=[true,false];else{shot.raceMove={round:shot.round,attempt:shot.attempt,player:0,sfen:q.sfen,move:body.side,correct:false,at:Date.now()};shot.picker=1;shot.attempt++;}out={...shot,now:Date.now()};}
     else if(path.endsWith('/pick')){sent.push(body);shot.phase='answer';shot.question={...q};out={...shot,now:Date.now()};}
     await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(out)});
