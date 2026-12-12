@@ -60,21 +60,32 @@ try{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-question.png',fullPage:true});
     const geometry=await page.locator('#boards .piece .glyph').evaluateAll(nodes=>nodes.every(g=>{const a=g.getBoundingClientRect(),b=g.closest('.piece').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;}));assert.equal(geometry,true);
+    const swipeRank=async dy=>{const r=await page.locator('#boards .board').boundingBox();const x=r.x+r.width/2,y=r.y+r.height/2;await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+dy,{steps:8});await page.mouse.up();};
     const board=await page.locator('#boards .board').boundingBox();
     await page.mouse.move(board.x+board.width/2,board.y+board.height/2);
     await page.mouse.down();await page.mouse.move(board.x+board.width/2-5,board.y+board.height/2,{steps:3});await page.mouse.up();
     assert.equal(await page.locator('#result').isVisible(),false);
     await page.mouse.move(board.x+board.width*.7,board.y+board.height/2);
     await page.mouse.down();await page.mouse.move(board.x+board.width*.2,board.y+board.height/2,{steps:8});await page.mouse.up();
-    await page.locator('#result').waitFor();await page.locator('#hold').click();assert.equal(await page.locator('#studyOpen').isVisible(),true);if(width===375){await page.locator('#studyOpen').click();await page.locator('#studyDialog').waitFor();assert.equal(await page.locator('#studyBoard .cell').count(),81);assert.match(await page.locator('#studyEval').innerText(),/出題時AI評価/);const initialKing=await page.locator('#studyBoard [data-square="76"] .glyph').innerText();assert.match(initialKing,/玉/);await page.locator('#studyBest').click();assert.match(await page.locator('#studyInfo').innerText(),/後手番.*1手/);assert.equal(await page.locator('#studyBoard [data-square="76"] .glyph').count(),0);await page.waitForFunction(()=>document.querySelector('#studyEval').textContent.includes('評価')&&!document.querySelector('#studyEval').textContent.includes('計算中'));await page.locator('#studyUndo').click();assert.match(await page.locator('#studyEval').innerText(),/出題時AI評価/);await page.locator('#studyBoard [data-square="76"]').click();assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);await page.locator('#studyApply').click();await page.locator('#studyBoard [data-square="76"]').click();assert.ok(await page.locator('#studyBoard .studyTarget').count()>0);await page.locator('#studyBoard .studyTarget').first().click();assert.match(await page.locator('#studyInfo').innerText(),/1手/);await page.locator('#studyReset').click();assert.match(await page.locator('#studyInfo').innerText(),/0手/);await page.locator('#studyClose').click();}await page.waitForFunction(()=>getComputedStyle(document.querySelector('#boards')).transform==='none');await fits('#boards .boardCard,#result,#hold');
+    await page.locator('#result').waitFor();assert.equal(await page.locator('#feedbackTools').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/^最善手 ▲/);
+    if(width===375){
+     await swipeRank(90);await page.locator('#studyDialog').waitFor();assert.equal(await page.locator('#studyBoard .cell').count(),81);assert.equal(await page.locator('#studyEval,.studyNote').count(),0);
+     const king=page.locator('#studyBoard [data-square="76"]');await king.click();assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);
+     await page.locator('#studyBest').click();assert.equal(await king.locator('.glyph').count(),0);assert.equal(await page.locator('#studyBoard .activeTurn').innerText(),'△ 後手番');assert.equal(await page.locator('#studyApply').getAttribute('aria-pressed'),'true');
+     await page.locator('#studyBoard [data-square="4"]').click();assert.ok(await page.locator('#studyBoard .studyTarget').count()>0);
+     await page.locator('#studyUndo').click();assert.match(await king.locator('.glyph').innerText(),/玉/);await page.locator('#studyReset').click();assert.equal(await page.locator('#studyApply').getAttribute('aria-pressed'),'false');
+     await king.click();assert.equal(await page.locator('#studyBoard .studyTarget').count(),0);await page.locator('#studyApply').click();await king.click();assert.ok(await page.locator('#studyBoard .studyTarget').count()>0);await page.locator('#studyBoard .studyTarget').first().click();assert.equal(await king.locator('.glyph').count(),0);
+     await page.locator('#studyReset').click();assert.match(await king.locator('.glyph').innerText(),/玉/);await page.locator('#studyClose').click();
+    }
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#boards')).transform==='none');await fits('#boards .boardCard,#result');
     await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-result.png',fullPage:true});
     const result=await page.locator('#delta').innerText();
-    assert.match(result,/評価値/);await page.waitForTimeout(1800);
+    assert.match(result,/評価値/);await page.waitForTimeout(2800);
     assert.equal(await page.locator('#delta').innerText(),result);
-    await page.locator('#hold').click();await page.locator('#result').waitFor({state:'hidden'});
+    await swipeRank(-90);await page.locator('#result').waitFor({state:'hidden'});
     await page.locator('#choices button').first().waitFor();
     for(let i=0;i<(width===375?5:1);i++){
-     await page.locator('#choices button').last().click();await page.locator('#result').waitFor();await page.locator('#result').waitFor({state:'hidden'});await page.locator('#choices button').first().waitFor();
+     await page.locator('#choices button').last().click();await page.locator('#result').waitFor();await swipeRank(-90);await page.locator('#result').waitFor({state:'hidden'});await page.locator('#choices button').first().waitFor();
     }
     assert.equal(await page.locator('#next').count(),0);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).total),width===375?6:2);
