@@ -37,7 +37,7 @@ async function deal(env,used,mode){
  for(const range of choices){
   const bin=range[0]+100*rand((range[1]-range[0])/100+1);
   const a=await rows(env,bin);const start=rand(a.length);
-  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{if(mode==="move"||mode==="race"){const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||(mode==="move"&&!hasThreeMoves(pos)))continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:mode==="eval"?pointsFor(q.eval_black):2});break;}}
+  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){if(mode==="eval"&&q.eval_black===0)continue;let move=null;try{{const pos=parseSfen(q.sfen);move=verifiedBest(pos,q.best_move);if(!move||(mode==="move"&&!hasThreeMoves(pos)))continue;if(mode==="exact"&&Math.abs(q.eval_black)>3000)continue;}}catch{continue;}hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best:move?toUSI(move):null,points:mode==="eval"?pointsFor(q.eval_black):2});break;}}
   if(hand.length===0)throw Error("問題が不足しています");
  }
  if(hand.length!==count)throw Error("問題が不足しています");
@@ -70,7 +70,7 @@ function applyRound(s,move,now){
 async function settleShared(s,env,player,reason,move=null){
  const q=s.question,mode=s.mode,points=player===null?0:1;
  if(player!==null)s.scores[player]=Math.min(SHARED_GOAL,s.scores[player]+1);
- const extra=mode==="exact"?{answers:s.answers.slice(),errors:s.answers.map(v=>v===null?null:Math.abs(v-q.eval))}:{best:q.best,bestLabel:choiceLabel(parseSfen(q.sfen),q.best),move,attempt:s.attempt};
+ const extra={best:q.best,bestLabel:q.best?choiceLabel(parseSfen(q.sfen),q.best):null,...(mode==="exact"?{answers:s.answers.slice(),errors:s.answers.map(v=>v===null?null:Math.abs(v-q.eval))}:{move,attempt:s.attempt})};
  recordResult(s,{round:s.round,mode,player,answerer:player,correct:player!==null,eval:q.eval,points,reason,...extra});
  if(player!==null&&s.scores[player]>=SHARED_GOAL){finish(s,player,"goal");return;}
  const first=s.round%2===0?s.sente:1-s.sente;await startPick(s,env,first,Date.now());
