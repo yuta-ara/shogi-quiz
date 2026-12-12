@@ -1,0 +1,26 @@
+/* Shared by solo, study, online and spectator boards. Each held tile uses one board square. */
+body{--kigan-serif:"Yu Mincho","Hiragino Mincho ProN",serif}
+.boardCard,.boardWrap{container-type:inline-size}
+.boardCard,.boardWrap{--kigan-cell:calc((100cqw - 11px)/9)}
+.boardCard .cell,.boardWrap .cell{container-type:inline-size}
+body .boardCard .piece,body .boardWrap .piece,#game #boards .piece{position:relative;isolation:isolate;display:grid;place-items:center;width:94%;height:96%;padding:0;background:var(--pieceBorder);clip-path:polygon(50% 0,84% 14%,99% 100%,1% 100%,16% 14%);filter:none;overflow:hidden;color:var(--pieceInk)}
+body .boardCard .piece:before,body .boardWrap .piece:before{content:"";position:absolute;inset:1px;background:var(--pieceFill);clip-path:polygon(50% 0,84% 14%,99% 100%,1% 100%,16% 14%);z-index:-1}
+body .boardCard .piece:after,body .boardWrap .piece:after{content:none}
+body .boardCard .piece .glyph,body .boardWrap .piece .glyph,#game #boards .piece .glyph{display:grid;place-items:center;font:750 54cqw/.98 var(--kigan-serif);max-width:80%;max-height:85%;padding:0;transform:translateY(7%);color:var(--pieceInk)}
+body .boardCard .piece .glyph.two,body .boardWrap .piece .glyph.two,#game #boards .piece .glyph.two{font-size:34cqw;line-height:.94;transform:translateY(5%)}
+body .boardCard .piece .glyph>span,body .boardWrap .piece .glyph>span{display:block;line-height:inherit}
+body .boardCard .piece.promoted .glyph,body .boardWrap .piece.promoted .glyph,#game #boards .piece.promoted .glyph{color:var(--promotedInk);text-shadow:none}
+body[data-pieces="modern"] .boardCard .piece .glyph,body[data-pieces="modern"] .boardWrap .piece .glyph{font-family:system-ui,sans-serif}
+body .boardCard .hand,#game .boardCard .hand,body .cardStage .boardWrap .hands{display:flex;align-items:center;gap:2px;width:100%;height:calc(var(--kigan-cell) + 4px);min-height:0;padding:1px;box-sizing:border-box;background:#a58d5b24;border:1px solid #b6a27666;border-radius:3px;overflow:hidden}
+body .boardCard .handList,#game .boardCard .handList,body .cardStage .boardWrap .heldList{display:flex;flex-wrap:nowrap;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;touch-action:pan-x}
+body .boardCard .handList::-webkit-scrollbar,body .cardStage .heldList::-webkit-scrollbar{display:none}
+body .boardCard .hand>b.turnMark,#game .boardCard .hand>b.turnMark,body .cardStage .boardWrap .hands b.turnMark{flex:0 0 calc(var(--kigan-cell)*1.18);width:calc(var(--kigan-cell)*1.18);min-width:0;max-width:none;height:calc(var(--kigan-cell)*.62);font:800 clamp(8px,3cqw,13px)/1 system-ui;white-space:nowrap;padding:0}
+body .boardCard .handPiece,#game .boardCard .handPiece,#game[data-mode="rankMove"] .boardCard .handPiece,#studyBoard .boardCard .handPiece,body .cardStage .boardWrap .heldPiece{position:relative;display:grid;place-items:center;flex:0 0 var(--kigan-cell);width:var(--kigan-cell);height:var(--kigan-cell);min-width:var(--kigan-cell);min-height:var(--kigan-cell);padding:0;border:1px solid var(--pieceBorder);border-radius:4px;background:var(--pieceFill);color:var(--pieceInk);line-height:1;box-sizing:border-box}
+body .boardCard .heldGlyph,body .cardStage .boardWrap .heldGlyph{display:block;font:750 calc(var(--kigan-cell)*.62)/1 var(--kigan-serif);transform:translateY(-2px);white-space:nowrap}
+body[data-pieces="modern"] .boardCard .heldGlyph,body[data-pieces="modern"] .boardWrap .heldGlyph{font-family:system-ui,sans-serif}
+body .boardCard .heldCount,body .cardStage .boardWrap .heldCount{position:absolute;right:0;bottom:0;padding:0 1px;min-width:10px;border:1px solid var(--pieceBorder);border-radius:3px;background:#fff8e4;color:#263c2f;font:750 clamp(8px,2.7cqw,12px)/1.05 system-ui;text-align:center}
+body .boardCard .handPiece:only-child,body .cardStage .boardWrap .heldPiece:only-child{flex-shrink:0}
+#game #boards:not(.multi):not(.sort) .boardCard{width:min(100%,440px,max(100px,calc((100cqh - 24px)*.81)))}
+body #battle .arena .cardStage .boardWrap{width:min(100%,440px,max(100px,calc((100cqh - 24px)*.81)));grid-template-rows:auto auto auto;gap:2px;padding:2px;max-width:none;min-width:0}
+body .boardCard .handPiece.quizSelected,body .boardCard .handPiece.studySelected{outline:3px solid #ba8a29;outline-offset:-3px;background:#f9e8a5}
+body .cardStage .heldPiece.selected,body .cardStage .heldPiece.selectedHand{outline:3px solid #ba8a29;outline-offset:-3px}
