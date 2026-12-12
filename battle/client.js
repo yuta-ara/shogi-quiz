@@ -1,3 +1,4 @@
+import {parseSfen,shogiLegal,applyShogi,bestMoveLabel,owner,toUSI,toSfen} from "./shogi-rules.js?v=10.18";
 // Keep online duel separate from solo records and screens.
 const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
 const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
@@ -46,7 +47,7 @@ async function start(action){
  if(busy)return;busy=true;message("");try{
  const code=$("code").value.trim();
  if(action!=="match"&&!/^\d{4}$/.test(code))throw Error("数字4桁のパスワードを入力してください");
- if(action!=="match"){const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4)throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
+ {const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4||health.protocol!==2)throw Error("対戦サーバー更新待ちです");}
  $("code").blur();
  const r=action==="join"?await api("/rooms/"+code+"/join"):action==="create"?await api("/rooms",{code}):await api("/match");
  if(action==="create"&&r.room!==code){if(typeof r.room==="string")await api("/rooms/"+r.room+"/leave").catch(()=>{});throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
@@ -63,13 +64,13 @@ const doubleNames={P:"歩兵",L:"香車",N:"桂馬",S:"銀将",G:"金将",B:"角
 function pieceName(p){const white=p===p.toLowerCase(),key=p.toUpperCase(),two=document.body.dataset.pieces==="double";return white&&key==="K"?(two?"王将":"王"):(two?doubleNames[key]:names[key]);}
 const isWhiteTurn=sfen=>sfen.split(/\s+/)[1]==="w";
 const viewEval=(score,sfen)=>isWhiteTurn(sfen)?-score:score;
-function board(sfen){
+function board(sfen,viewTurn=null){
  const [layout,turn,hand]=sfen.split(" "),wrap=el("div","boardWrap"),hands={black:[],white:[]};
  for(const t of hand.match(/\d*[RBGSNLPrbgsnlp]/g)||[]){const p=t.slice(-1),n=t.slice(0,-1);hands[p===p.toUpperCase()?"black":"white"].push(names[p.toUpperCase()]+(n?"×"+n:""));}
- const handEl=side=>{const h=el("div","hands");const list=el("div","heldList");for(const item of hands[side])list.append(el("span","heldPiece",item));if(!list.children.length)list.append(el("span","noHand","—"));const active=side===(turn==="b"?"black":turn==="w"?"white":null);const mark=el("b",active?"turnMark activeTurn":"turnMark",side==="black"?"▲ 先手":"△ 後手");mark.setAttribute("aria-label",active?(side==="black"?"▲ 先手番":"△ 後手番"):mark.textContent);h.append(mark,list);return h;};
- const flipped=turn==="w";wrap.append(handEl(flipped?"black":"white"));const coords=el("div","coords");for(let n=0;n<9;n++)coords.append(el("span","",flipped?n+1:9-n));wrap.append(coords);const row=el("div","boardRow"),grid=el("div","board");grid.setAttribute("aria-label","将棋盤 "+(turn==="b"?"先手番":turn==="w"?"後手番":"手番不明"));
+ const handEl=side=>{const h=el("div","hands");const list=el("div","heldList");for(const item of hands[side]){const p=el("span","heldPiece",item);p.dataset.side=side;p.dataset.piece=item.split("×")[0];list.append(p);}if(!list.children.length)list.append(el("span","noHand","—"));const active=side===(turn==="b"?"black":turn==="w"?"white":null);const mark=el("b",active?"turnMark activeTurn":"turnMark",side==="black"?"▲ 先手":"△ 後手");mark.setAttribute("aria-label",active?(side==="black"?"▲ 先手番":"△ 後手番"):mark.textContent);h.append(mark,list);return h;};
+ const flipped=viewTurn?viewTurn==="white":turn==="w";wrap.append(handEl(flipped?"black":"white"));const coords=el("div","coords");for(let n=0;n<9;n++)coords.append(el("span","",flipped?n+1:9-n));wrap.append(coords);const row=el("div","boardRow"),grid=el("div","board");grid.setAttribute("aria-label","将棋盤 "+(turn==="b"?"先手番":turn==="w"?"後手番":"手番不明"));
  const rows=layout.split("/").map(rank=>rank.match(/\+[a-zA-Z]|[a-zA-Z1-9]/g)||[]);if(flipped){rows.reverse();rows.forEach(r=>r.reverse());}for(const rank of rows)for(let i=0;i<rank.length;i++){let p=rank[i];if(/[1-9]/.test(p)){for(let j=0;j<Number(p);j++)grid.append(el("div","cell"));continue;}if(p==="+")p+=rank[++i];const cell=el("div","cell"),white=p===p.toLowerCase(),piece=el("span","piece"+(white!==flipped?" white":"")+(p[0]==="+"?" promoted":""));const name=pieceName(p),glyph=el("span","glyph"+(name.length>1?" two":""));for(const ch of name)glyph.append(el("span","",ch));piece.append(glyph);cell.append(piece);grid.append(cell);}
- const ranks=el("div","ranks");for(const ch of (flipped?"九八七六五四三二一":"一二三四五六七八九"))ranks.append(el("span","",ch));row.append(grid,ranks);wrap.append(row,handEl(flipped?"white":"black"));return wrap;
+ [...grid.children].forEach((cell,i)=>cell.dataset.square=String(flipped?80-i:i));const ranks=el("div","ranks");for(const ch of (flipped?"九八七六五四三二一":"一二三四五六七八九"))ranks.append(el("span","",ch));row.append(grid,ranks);wrap.append(row,handEl(flipped?"white":"black"));return wrap;
 }
 
 // Cosmetic effects only. No changes to deadlines, scoring or the authoritative match state.
@@ -109,12 +110,12 @@ function attackEffect(last,own){
 }
 
 const isOwn=s=>s.picker===s.me;
-function apply(s){if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();$("mine").textContent=s.scores[s.me].toLocaleString();$("theirs").textContent=s.scores[1-s.me].toLocaleString();$("mybar").style.width=Math.min(100,s.scores[s.me]/100)+"%";$("theirbar").style.width=Math.min(100,s.scores[1-s.me]/100)+"%";
+function apply(s){if(s.protocol!==2){message("対戦サーバー更新待ちです");return;}if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();$("mine").textContent=s.scores[s.me].toLocaleString();$("theirs").textContent=s.scores[1-s.me].toLocaleString();$("mybar").style.width=Math.min(100,s.scores[s.me]/100)+"%";$("theirbar").style.width=Math.min(100,s.scores[1-s.me]/100)+"%";
  const pending=new Map();for(const l of [...(Array.isArray(s.results)?s.results:[]),...(s.last?[s.last]:[])])if(Number.isInteger(l.round)&&l.round>lastFeedbackRound)pending.set(l.round,l);
  const events=[...pending.values()].sort((a,b)=>a.round-b.round);
  for(const l of events){const f=$("feedback"),own=l.player===s.me;lastFeedbackRound=l.round;persist();
  f.className="feedback "+(l.reason==="pick_timeout"?"penalty":l.correct?"good":"bad");
- f.textContent=l.reason==="pick_timeout"?(own?"相手の出題時間切れ":"出題時間切れ")+" ／ "+(own?"あなた":"相手")+" ＋"+l.points.toLocaleString()+"pt":l.reason==="answer_timeout"?(own?"あなた":"相手")+" 回答時間切れ ／ 0pt":(l.correct?"○ ":"× ")+(own?"あなた":"相手")+(l.correct?" 正解 ＋"+l.points.toLocaleString()+"pt":" 不正解")+" ／ "+(viewEval(l.eval,l.sfen||" b ")>0?"+":"")+viewEval(l.eval,l.sfen||" b ");
+ f.textContent=l.reason==="pick_timeout"?(own?"相手の出題時間切れ":"出題時間切れ")+" ／ "+(own?"あなた":"相手")+" ＋"+l.points.toLocaleString()+"pt":l.reason==="answer_timeout"?(own?"あなた":"相手")+" 回答時間切れ ／ 0pt":(l.correct?"○ ":"× ")+(own?"あなた":"相手")+(l.correct?" 正解 ＋"+l.points.toLocaleString()+"pt":" 不正解")+(l.bestLabel?" ／ "+l.bestLabel:"");
  void f.offsetWidth;f.classList.add("verdictFlash");}
  for(const l of events)enqueueResult(l,l.player===s.me);syncProfiles(s);if(!fxRunning)renderLatest();else tick();
 }
@@ -128,17 +129,24 @@ function gesture(stage,kind,commit){
  stage.addEventListener("pointercancel",reset);stage.addEventListener("lostpointercapture",()=>{if(g)reset();});
 }
 async function action(kind,value,stage){
- if(busy||fxRunning||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");stage.style.transform=kind==="pick"?"translateY(-70vh) scale(.3)":value==="black"?"translateX(-100vw) rotate(-15deg)":"translateX(100vw) rotate(15deg)";stage.style.opacity="0";
- try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value}:{round,side:value});if(gen===generation)apply(s);}
+ if(busy||fxRunning||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");if(kind==="pick"){stage.style.transform="translateY(-70vh) scale(.3)";stage.style.opacity="0";}
+ try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value}:{round,move:value});if(gen===generation)apply(s);}
  catch(e){if(gen===generation){stage.classList.remove("flying");stage.style.transform="";stage.style.opacity="";message(friendly(e));}}finally{if(gen===generation)busy=false;}
 }
 function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
+function moveBoard(q,stage,buttons){
+ const pos=parseSfen(q.sfen),viewTurn=pos.turn;let moves=[],from=null,drop=null,pending=false;
+ const commit=m=>{if(busy||pending)return;pending=true;stage.replaceChildren(board(toSfen(applyShogi(pos,m)),viewTurn));buttons.replaceChildren();action("answer",toUSI(m),stage).then(()=>{if(state?.phase==="answer"&&state.question?.card===q.card&&!fxRunning){pending=false;from=null;drop=null;moves=[];draw();}});};
+ function draw(){stage.replaceChildren(board(q.sfen,viewTurn));buttons.replaceChildren();const wrap=stage.firstChild;for(const cell of wrap.querySelectorAll(".cell")){const i=Number(cell.dataset.square),p=pos.board.flat()[i];cell.classList.toggle("moveSelected",i===from);cell.classList.toggle("moveTarget",moves.some(m=>m.to===i));cell.onclick=()=>{if(busy||pending||fxRunning)return;const found=moves.filter(m=>m.to===i);if(found.length===1)return commit(found[0]);if(found.length===2){buttons.replaceChildren();const yes=el("button","primary","成る"),no=el("button","primary","成らない");yes.onclick=()=>commit(found.find(m=>m.promote));no.onclick=()=>commit(found.find(m=>!m.promote));buttons.append(yes,no);return;}from=p&&owner(p)===pos.turn?i:null;drop=null;moves=from===null?[]:shogiLegal(pos,from);draw();};}for(const p of wrap.querySelectorAll(".heldPiece"))if(p.dataset.side===pos.turn){p.classList.toggle("moveSelected",drop===p.dataset.piece);p.onclick=()=>{if(busy||pending||fxRunning)return;from=null;drop=p.dataset.piece;moves=shogiLegal(pos,null,drop);draw();};}}
+ draw();
+}
+
 function render(){
  if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const b=el("button","primary","パスワードをコピー");b.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);b.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(b);}a.append(w);return;}
  if(s.phase==="end"){$("phase").textContent="対局終了";const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",({goal:"10,000点到達",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"})[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const b=el("button","primary","ロビーに戻る");b.onclick=()=>{room="";persist();lobby();};w.append(b);a.append(w);return;}
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
- if(s.phase==="answer"&&!isOwn(s)){a.dataset.layout="answer";$("phase").textContent="回答";const q=s.question,h=el("div","cardHead");h.append(el("span","","獲得点"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));const buttons=el("div","actions"),left=el("button","blackAnswer","← 先手有利"),right=el("button","whiteAnswer","後手有利 →");left.onclick=()=>action("answer","black",stage);right.onclick=()=>action("answer","white",stage);buttons.append(left,right);gesture(stage,"answer",side=>action("answer",side,stage));a.append(h,stage,buttons);return;}
+ if(s.phase==="answer"&&!isOwn(s)){a.dataset.layout="answer";$("phase").textContent="次の一手";const q=s.question,h=el("div","cardHead");h.append(el("span","","獲得点"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage moveStage"),buttons=el("div","actions moveActions");a.append(h,stage,buttons);moveBoard(q,stage,buttons);return;}
  $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";if(s.phase==="answer"&&s.question){a.dataset.layout="observe";const stage=el("div","cardStage");stage.append(board(s.question.sfen));a.append(stage);}else a.append(wait("相手の出題待ち",""));
 }
-function renderHand(){if(fxRunning)return;const a=$("arena"),q=state.hand[selected];a.replaceChildren();a.dataset.layout="pick";if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}const h=el("div","cardHead");h.append(el("span",q.eval>0?"blackSide":"whiteSide",(q.eval>0?"先手有利 ":"後手有利 ")+(viewEval(q.eval,q.sfen)>0?"+":"−")+Math.abs(q.eval)+" ｜ 評価値"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));const rail=el("div","handrail");state.hand.forEach((c,i)=>{const b=el("button",i===selected?"selected":"");b.setAttribute("aria-label","カード "+(i+1)+"、"+c.points+"点");b.append(el("strong","",c.points.toLocaleString()),el("small","",viewEval(c.eval,c.sfen)>0?"+"+viewEval(c.eval,c.sfen):String(viewEval(c.eval,c.sfen))));b.onclick=()=>{if(busy)return;selected=i;renderHand();};rail.append(b);});const b=el("button","primary send","↑ 出題");b.onclick=()=>action("pick",q.card,stage);a.append(h,stage,rail,b);}
+function renderHand(){if(fxRunning)return;const a=$("arena"),q=state.hand[selected];a.replaceChildren();a.dataset.layout="pick";if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}const h=el("div","cardHead");h.append(el("span",q.eval>0?"blackSide":"whiteSide",bestMoveLabel(parseSfen(q.sfen),q.best)),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage");stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));const rail=el("div","handrail");state.hand.forEach((c,i)=>{const b=el("button",i===selected?"selected":"");b.setAttribute("aria-label","カード "+(i+1)+"、"+c.points+"点");b.append(el("strong","",c.points.toLocaleString()),el("small","",bestMoveLabel(parseSfen(c.sfen),c.best)));b.onclick=()=>{if(busy)return;selected=i;renderHand();};rail.append(b);});const b=el("button","primary send","↑ 出題");b.onclick=()=>action("pick",q.card,stage);a.append(h,stage,rail,b);}
 persist();lobby();

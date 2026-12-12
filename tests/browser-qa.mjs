@@ -14,7 +14,7 @@ const rows=Array.from({length:728},(_,i)=>{
  return {sfen:ranks.join('/')+' b 2Pp '+(i+1),eval_black:(-2999+Math.floor(i/2)*137%2999)+(i%2?3000:0),best_move:g===5?'5i6i':'5i4i'};
 });
 const server=createServer(async(req,res)=>{
- const path=req.url.split('?')[0];if(path==='/battle/'||path==='/battle/index.html'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(battleHtml);return;}if(path==='/battle/client.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('../battle/client.js',import.meta.url)));return;}
+ const path=req.url.split('?')[0];if(path==='/battle/'||path==='/battle/index.html'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(battleHtml);return;}if(path==='/battle/shogi-rules.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('../battle/shogi-rules.js',import.meta.url)));return;}if(path==='/battle/client.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('../battle/client.js',import.meta.url)));return;}
  if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url.split('?')[0],import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.split('?')[0]==='/assets/music/boss-audio.js'){try{res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.startsWith('/data/')){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(rows));}

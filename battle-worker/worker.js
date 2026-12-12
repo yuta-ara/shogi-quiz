@@ -1,3 +1,4 @@
+import {parseSfen,verifiedBest,toUSI,bestMoveLabel} from "../battle/shogi-rules.js";
 // Server-authoritative room state. No answer or hand leaks to the other player.
 const GOAL=10000, PICK_MS=20000, ANSWER_MS=15000, GRACE=20000, WAIT_MS=300000;
 const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
@@ -33,7 +34,7 @@ async function deal(env,used){
  for(const range of choices){
   const bin=range[0]+100*rand((range[1]-range[0])/100+1);
   const a=await rows(env,bin);const start=rand(a.length);
-  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&q.eval_black!==0&&typeof q.sfen==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,points:pointsFor(q.eval_black)});break;}}
+  for(let i=0;i<a.length;i++){const q=a[(start+i)%a.length];if(q&&Number.isInteger(q.eval_black)&&typeof q.sfen==="string"&&typeof q.best_move==="string"&&!used.includes(q.id)&&!hand.some(c=>c.source===q.id)){let move;try{move=verifiedBest(parseSfen(q.sfen),q.best_move);}catch{}if(!move)continue;const best=toUSI(move);hand.push({card:crypto.randomUUID(),source:q.id,sfen:q.sfen,eval:q.eval_black,best,points:pointsFor(q.eval_black)});break;}}
   if(hand.length===0)throw Error("問題が不足しています");
  }
  if(hand.length!==5)throw Error("問題が不足しています");
@@ -46,14 +47,14 @@ function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MA
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
  const own=s.phase==="pick"&&s.picker===i;
- return {room:s.room,me:i,phase:s.phase,picker:s.picker,scores:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval})):[],question:s.phase==="answer"&&s.question?publicCard(s.question):null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ return {protocol:2,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&s.question?{...publicCard(s.question),...(s.picker===i?{best:s.question.best}: {})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
 async function startPick(s,env,picker,now){const hand=await deal(env,s.used);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.phase="pick";s.deadline=Date.now()+PICK_MS;}
 function pick(s,c,now){s.question=c;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
-async function answer(s,env,side,now){
- const q=s.question,i=1-s.picker,correct=side===(q.eval>0?"black":"white");
- s.scores[i]+=correct?q.points:0;recordResult(s,{round:s.round,player:i,correct,side,eval:q.eval,points:correct?q.points:0,sfen:q.sfen,reason:side===null?"answer_timeout":"answer"});
+async function answer(s,env,move,now){
+ const q=s.question,i=1-s.picker,correct=move===q.best,side=parseSfen(q.sfen).turn;
+ s.scores[i]+=correct?q.points:0;recordResult(s,{round:s.round,player:i,correct,side,move,best:q.best,bestLabel:bestMoveLabel(parseSfen(q.sfen),q.best),eval:q.eval,points:correct?q.points:0,sfen:q.sfen,reason:move===null?"answer_timeout":"answer"});
  if(s.scores[i]>=GOAL){finish(s,i,"goal");return;}
  await startPick(s,env,i,now);
 }
@@ -90,10 +91,11 @@ export class BattleRoom {
     const reusable=validCode(body.room)&&(s.phase==="end"||(s.phase==="wait"&&(now>=s.deadline||now-s.players[0].seen>GRACE))||(s.players.length===2&&s.players.every(p=>now-p.seen>GRACE)));
     if(!reusable){if(s.players[0].token===token&&s.phase==="wait")return json(view(s,0,now));return fail("このパスワードは使用中です。別の4桁を入力してください",409);}
    }
-   s={room:body.room,players:[{token,seen:now}],scores:[0,0],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
+   s={protocol:2,room:body.room,players:[{token,seen:now}],scores:[0,0],phase:"wait",picker:null,round:0,used:[],hand:[],question:null,deadline:now+WAIT_MS};
    await this.ctx.storage.put("state",s);return json(view(s,0,now));
   }
   if(!s)return fail("ルームがありません",404);
+  if(s.protocol!==2){finish(s,null,"upgrade");s.protocol=2;await this.ctx.storage.put("state",s);}
   let i=s.players.findIndex(p=>p.token===token);
   if(action==="join"&&i<0){
    if(s.phase!=="wait"||s.players.length!==1||now>=s.deadline||now-s.players[0].seen>GRACE)return fail("部屋が満員か、待機時間が終了しています",409);
@@ -117,7 +119,7 @@ export class BattleRoom {
   else if(action==="pick"||action==="answer"){
    if(body.round!==s.round||body.round<1)error="古いターンです";
    else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(c)pick(s,c,Date.now());else error="無効なカード";}
-   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&["black","white"].includes(body.side))await answer(s,this.env,body.side,Date.now());
+   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof body.move==="string"){const m=verifiedBest(parseSfen(s.question.sfen),body.move);if(!m)error="非合法手";else await answer(s,this.env,toUSI(m),Date.now());}
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
   await this.ctx.storage.put("state",s);if(s.phase==="end"&&s.players.some(p=>p.photo)){const alarm=await this.ctx.storage.getAlarm();if(alarm===null||alarm>Date.now()+5*60*1000)await this.ctx.storage.setAlarm(Date.now()+5*60*1000);}return error?json({error,state:view(s,i,Date.now())},409):json(view(s,i,Date.now()));
@@ -131,7 +133,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,protocol:2});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
