@@ -4,12 +4,14 @@ const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
 const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(STORE)||"{}")}catch{return {}}};
 let saved=read(),token=saved.token||crypto.randomUUID(),room=saved.room||"",endpoint=DEFAULT_ENDPOINT,state=null,clockOffset=0,selected=0,renderKey="",busy=false,pollTimer=null,polling=false,generation=0;
-let chosenMode="move",decoys=[],peerPhoto="";
+let chosenMode="move",decoys=[],peerPhoto="",editorOpen=false;
 let answerAudio=null,lastFeedbackRound=Number(saved.lastFeedbackRound)||0;
 const preferences=()=>{try{return JSON.parse(localStorage.getItem("kigan-v5")||"{}")||{};}catch{return {};}};
 function applyTheme(){const p=preferences();document.body.dataset.board=["plain","ivory","wood","dark"].includes(p.boardTheme)?p.boardTheme:"plain";document.body.dataset.pieces=["single","double","modern"].includes(p.pieceTheme)?p.pieceTheme:"single";const portrait=document.querySelector('.scoreboard .self .portrait');if(portrait){let photo='';try{photo=localStorage.getItem('kigan-profile-photo-v1')||'';}catch{}if(/^data:image\/(jpeg|png|webp);base64,/.test(photo)){portrait.style.backgroundImage='url("'+photo+'")';portrait.style.backgroundSize='cover';portrait.style.backgroundPosition='center';}else{portrait.style.removeProperty('background-image');portrait.style.removeProperty('background-size');portrait.style.removeProperty('background-position');}}}
 applyTheme();window.addEventListener("pageshow",applyTheme);window.addEventListener("storage",e=>{if(e.key==="kigan-v5"||e.key==="kigan-profile-photo-v1"){applyTheme();if(state&&!$("battle").hidden&&!fxRunning){const old=selected;if(state.phase==="pick"&&state.picker===state.me){selected=old;renderHand();}else render();}}});
 function enableFeedback(){try{if(JSON.parse(localStorage.getItem("kigan-v5")||"{}").sound===false)return;answerAudio ||= new (window.AudioContext||window.webkitAudioContext)();if(answerAudio.state!=="running")answerAudio.resume().catch(()=>{});}catch{}}
+// Local selection sound only: no server event or remote playback.
+function selectionCue(){try{if(preferences().sound===false)return;enableFeedback();const ctx=answerAudio;if(!ctx)return;const play=()=>{if(ctx.state!=="running")return;const at=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();o.type="triangle";o.frequency.setValueAtTime(850,at);o.frequency.exponentialRampToValueAtTime(290,at+.055);g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(.13,at+.003);g.gain.exponentialRampToValueAtTime(.0001,at+.065);o.connect(g);g.connect(ctx.destination);o.start(at);o.stop(at+.07);};if(ctx.state==="running")play();else ctx.resume().then(play).catch(()=>{});}catch{}}
 function answerCue(ok){try{if(JSON.parse(localStorage.getItem("kigan-v5")||"{}").sound===false)return;if(answerAudio?.state==="running")window.ShogiBossAudio?.playEffect(answerAudio,ok?"answer_correct":"answer_wrong",{volume:ok?.65:.09});}catch{}}
 document.addEventListener("pointerdown",enableFeedback,{passive:true});document.addEventListener("keydown",enableFeedback);
 const syncViewport=()=>{const v=window.visualViewport, height=v?.height||window.innerHeight;document.documentElement.style.setProperty("--screen-height",Math.floor(height)+"px");document.querySelector("main").classList.toggle("keyboard-open",height<window.innerHeight-100);};window.addEventListener("resize",syncViewport);window.visualViewport?.addEventListener("resize",syncViewport);syncViewport();
@@ -89,7 +91,7 @@ const volleyPlan=points=>{const t=attackTier(points),duration=720,step=t.level>=
 let fxEpoch=0,fxQueue=[],fxRunning=false,impactHandle=null;
 function clearAttack(){document.querySelectorAll(".cinematicHit").forEach(e=>e.classList.remove("cinematicHit"));fxEpoch++;fxQueue=[];fxRunning=false;if(impactHandle){impactHandle.stop();impactHandle=null;}$("attackFx").replaceChildren();$("scoreboard").classList.remove("hitSelf","hitOther");}
 function enqueueResult(last,own){fxQueue.push({last,own});if(!fxRunning)nextAttack();}
-function renderLatest(){if(!state||fxRunning)return;const key=[state.phase,state.round,state.picker,state.winner].join(":");if(key!==renderKey){renderKey=key;selected=Math.max(0,state.hand?.findIndex(c=>c.card===state.draft?.card)??0);decoys=Array.isArray(state.draft?.decoys)?state.draft.decoys.slice():[];render();}tick();}
+function renderLatest(){if(!state||fxRunning)return;const key=[state.phase,state.round,state.picker,state.winner].join(":");if(key!==renderKey){renderKey=key;selected=Math.max(0,state.hand?.findIndex(c=>c.card===state.draft?.card)??0);decoys=Array.isArray(state.draft?.decoys)?state.draft.decoys.slice():[];editorOpen=state.phase==="pick"&&!!state.draft;render();}tick();}
 function cinematic(last,own){
  const a=$("arena"),scene=el("div","cinematicScene"),portrait=el("div","cinematicPortrait");a.replaceChildren();a.dataset.layout="cinematic";scene.dataset.outcome=last.correct===true?(own?"attack":"defend"):"neutral";
  paintPeerPhoto(portrait);
@@ -141,14 +143,14 @@ function tick(){if(!state)return;if(fxRunning){$("clock").textContent="";$("time
 function gesture(stage,kind,commit){
  let g=null;const reset=()=>{g=null;stage.classList.remove("dragging");stage.style.transform="";};
  stage.addEventListener("pointerdown",e=>{if(busy||fxRunning||!e.isPrimary||e.button!==0)return;g={x:e.clientX,y:e.clientY,id:e.pointerId};stage.setPointerCapture(e.pointerId);stage.classList.add("dragging");});
- stage.addEventListener("pointermove",e=>{if(!g||g.id!==e.pointerId)return;let dx=e.clientX-g.x,dy=e.clientY-g.y;stage.style.transform=kind==="pick"?"translateY("+Math.min(0,dy*.65)+"px) scale(.98)":"translateX("+dx*.65+"px) rotate("+dx*.035+"deg)";});
+ stage.addEventListener("pointermove",e=>{if(!g||g.id!==e.pointerId)return;let dx=e.clientX-g.x,dy=e.clientY-g.y;/* Swipe is optional; keep the board stationary. */});
  stage.addEventListener("pointerup",e=>{if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;reset();if(kind==="pick"&&dy<-50&&Math.abs(dy)>Math.abs(dx)*1.1)commit();else if(kind==="answer"&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.15)commit(dx<0?"black":"white");});
  stage.addEventListener("pointercancel",reset);stage.addEventListener("lostpointercapture",()=>{if(g)reset();});
 }
 async function action(kind,value,stage){
- if(busy||fxRunning||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");if(kind==="pick"){stage.style.transform="translateY(-70vh) scale(.3)";stage.style.opacity="0";}
+ if(busy||fxRunning||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;selectionCue();stage.classList.add("submitting");
  try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value,decoys:state.mode==="move"?decoys.slice():undefined}:{round,side:value});if(gen===generation)apply(s);}
- catch(e){if(gen===generation){stage.classList.remove("flying");stage.style.transform="";stage.style.opacity="";message(friendly(e));}}finally{if(gen===generation)busy=false;}
+ catch(e){if(gen===generation){stage.classList.remove("submitting");message(friendly(e));}}finally{if(gen===generation){busy=false;stage.classList.remove("submitting");}}
 }
 function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
 function choiceLabel(pos,usi){const label=bestMoveLabel(pos,usi);if(!label||typeof usi!=="string"||usi.includes("*"))return label;return label+"（"+usi.slice(0,1)+"一二三四五六七八九"[usi.charCodeAt(1)-97]+"）";}
@@ -174,7 +176,7 @@ function moveEditor(q,stage,tools,commit){
  }
  function finishMove(move){
   if(busy||fxRunning)return;
-  if(commit(toUSI(move)))confirmed=move;
+  if(commit(toUSI(move))){confirmed=move;selectionCue();}
   pending=false;
   from=null;
   drop=null;
@@ -228,7 +230,7 @@ function render(){
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
  if(s.phase==="answer"&&!isOwn(s)){
   a.dataset.layout="answer";$("phase").textContent=s.mode==="move"?"次の一手":"どちらが有利？";const q=s.question,h=el("div","cardHead");h.append(el("span","",s.mode==="move"?"正解 +2 pt":"攻撃力"),el("strong","",s.mode==="move"?(q.options||[]).length+"択":q.points.toLocaleString()+" pt"));const stage=el("div","cardStage"),buttons=el("div","actions "+(s.mode==="move"?"fourChoices":""));stage.append(board(q.sfen));
-  if(s.mode==="move"){const pos=parseSfen(q.sfen);for(const m of q.options||[]){const x=el("button","primary",choiceLabel(pos,m));x.onclick=()=>action("answer",m,stage);buttons.append(x);}}
+  if(s.mode==="move"){const pos=parseSfen(q.sfen);for(const m of q.options||[]){const x=el("button","primary",choiceLabel(pos,m));x.onclick=()=>{if(busy||fxRunning)return;for(const btn of buttons.children)btn.classList.toggle("chosenAnswer",btn===x);action("answer",m,stage);};buttons.append(x);}}
   else{const left=el("button","blackAnswer","← 先手有利"),right=el("button","whiteAnswer","後手有利 →");left.onclick=()=>action("answer","black",stage);right.onclick=()=>action("answer","white",stage);buttons.append(left,right);gesture(stage,"answer",side=>action("answer",side,stage));}a.append(h,stage,buttons);return;
  }
  $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";if(s.phase==="answer"&&s.question){a.dataset.layout="observe";const stage=el("div","cardStage");stage.append(board(s.question.sfen));a.append(stage);}else a.append(peerWaiting((s.names?.[1-s.me]||"相手")+"が出題中"));
@@ -236,13 +238,30 @@ function render(){
 let draftTail=Promise.resolve();
 function saveDraft(q){const id=room,round=state.round,body={round,card:q.card,decoys:decoys.slice(),draft:true};draftTail=draftTail.catch(()=>{}).then(()=>{if(room===id&&state?.phase==="pick"&&state.round===round)return api("/rooms/"+id+"/pick",body);}).catch(()=>{});}
 function renderHand(){
- if(fxRunning)return;const a=$("arena"),q=state.hand[selected];a.replaceChildren();a.dataset.layout="pick";if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}
- const move=state.mode==="move",pos=parseSfen(q.sfen),h=el("div","cardHead");h.append(el("span",q.eval>0?"blackSide":"whiteSide",move?"正解 "+choiceLabel(pos,q.best):(q.eval>0?"先手有利 ":"後手有利 ")+q.eval),el("strong","",move?decoys.length+"/3":q.points.toLocaleString()+" pt"));const stage=el("div","cardStage"+(move?" moveStage":"")),rail=el("div","handrail");
- state.hand.forEach((card,i)=>{const x=el("button",i===selected?"selected":"");x.setAttribute("aria-label","カード "+(i+1));x.append(el("strong","",move?String(i+1):card.points.toLocaleString()),el("small","",move?bestMoveLabel(parseSfen(card.sfen),card.best):String(card.eval)));x.onclick=()=>{if(busy)return;if(selected!==i){if(move&&decoys.length)return;selected=i;decoys=[];if(move)saveDraft(card);}renderHand();};rail.append(x);});
- const footer=el("div","pickFooter"),x=el("button","primary send","↑ 出題"),tools=el("div","actions moveActions"),chips=el("div","decoyList");
- const refresh=()=>{if(move)for(const [i,btn] of [...rail.children].entries())btn.disabled=decoys.length>0&&i!==selected;chips.replaceChildren();for(const [i,m] of decoys.entries()){chips.append(el("span",i===decoys.length-1?"decoyChip latestDecoy":"decoyChip",choiceLabel(pos,m)));}h.lastChild.textContent=move?decoys.length+"/3":q.points.toLocaleString()+" pt";x.textContent=move?"↑ "+(decoys.length+1)+"択で出題":"↑ 出題";};
- x.onclick=()=>action("pick",q.card,stage);
- if(move){moveEditor(q,stage,tools,m=>{if(m===q.best){message("正解以外の手を選んでください");return;}if(decoys.includes(m)){message("同じ手は選べません");return;}if(decoys.length>=3)return;decoys.push(m);message("");refresh();saveDraft(q);return true;});footer.append(chips,tools,x);}
- else{stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));footer.append(x);}refresh();a.append(h,stage,rail,footer);
+ if(fxRunning)return;const a=$("arena"),q=state.hand[selected],move=state.mode==="move";a.replaceChildren();
+ if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}
+ if(!editorOpen){
+  a.dataset.layout="panelSelect";$("phase").textContent="局面を選ぶ";
+  const list=el("div","questionPanels");
+  state.hand.forEach((card,i)=>{
+   const x=el("button","questionPanel"),preview=el("span","panelPreview"),info=el("span","panelInfo");
+   x.setAttribute("aria-label","カード "+(i+1));preview.append(board(card.sfen));
+   info.append(el("small","","局面 "+(i+1)),el("strong","",move?choiceLabel(parseSfen(card.sfen),card.best):(card.eval>0?"先手有利 ":"後手有利 ")+card.eval));
+   if(!move)info.append(el("small","",card.points.toLocaleString()+" HP"));
+   x.append(preview,info,el("span","panelArrow","›"));
+   x.onclick=()=>{if(busy||fxRunning)return;selectionCue();selected=i;decoys=[];editorOpen=true;if(move)saveDraft(card);renderHand();};
+   list.append(x);
+  });a.append(list);return;
+ }
+ a.dataset.layout=move?"moveEdit":"evalEdit";$("phase").textContent=move?"惑わす手を指す":"出題する";
+ const pos=parseSfen(q.sfen),h=el("div","cardHead editorHead"),back=el("button","panelBack","‹ 局面");
+ back.disabled=decoys.length>0;back.onclick=()=>{if(busy||decoys.length)return;editorOpen=false;renderHand();};
+ const correct=el("span","editorCorrect",move?"正解 "+choiceLabel(pos,q.best):(q.eval>0?"先手有利 ":"後手有利 ")+q.eval);
+ const count=el("strong","",move?decoys.length+"/3":q.points.toLocaleString()+" pt");h.append(back,correct,count);
+ const stage=el("div","cardStage"+(move?" moveStage":"")),footer=el("div","pickFooter"+(move?" fixedPickFooter":"")),x=el("button","primary send","↑ 出題"),tools=el("div","actions moveActions"),chips=el("div","decoyList");
+ const refresh=()=>{back.disabled=decoys.length>0;if(move){for(let i=0;i<3;i++){let chip=chips.children[i];if(!chip){chip=el("span","decoyChip");chips.append(chip);}const m=decoys[i];chip.className="decoyChip"+(m?(i===decoys.length-1?" latestDecoy":" filledDecoy"):" emptyDecoy");chip.textContent=m?choiceLabel(pos,m):"—";chip.title=m?choiceLabel(pos,m):"未選択";}count.textContent=decoys.length+"/3";x.textContent="↑ "+(decoys.length+1)+"択で出題";}};
+ x.onclick=()=>{if(!tools.children.length)action("pick",q.card,stage);};
+ if(move){moveEditor(q,stage,tools,m=>{if(m===q.best){message("正解以外の手を選んでください");return;}if(decoys.includes(m)){message("同じ手は選べません");return;}if(decoys.length>=3)return;decoys.push(m);message("");refresh();saveDraft(q);return true;});const row=el("div","editorSubmit");row.append(x,tools);footer.append(chips,row);}
+ else{stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));footer.append(x);}refresh();a.append(h,stage,footer);
 }
 persist();lobby();
