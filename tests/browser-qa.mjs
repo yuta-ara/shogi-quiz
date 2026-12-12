@@ -138,9 +138,9 @@ try{
      assert.equal(await page.evaluate(()=>window.ShogiBossAudio.tracks.length),24);assert.deepEqual(await page.evaluate(()=>['answer_correct','answer_wrong'].map(id=>window.ShogiBossAudio.effectScore(id).events.map(e=>e.type))),[['bell','bell'],['buzzer','buzzer']]);
      await page.evaluate(()=>{const base=window.ShogiBossAudio,log=window.audioQA=[];window.ShogiBossAudio={...base,playTrack(ctx,id,options){const handle=base.playTrack(ctx,id,options);log.push(['track',id]);return {stop(){log.push(['stop',id]);handle.stop();},setVolume(v){log.push(['volume',v]);handle.setVolume(v);}};},playEffect(ctx,id,options){log.push(['fx',id]);return base.playEffect(ctx,id,options);}};});
      await page.locator('#otherModes').click();
-     const modes=[['天下棋戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['絶対感覚',['judgment','eternal_mate','impossible_king']],['不撓不屈',['zero_mercy','final_crown','abyss']],['刹那見切',['demon_board','checkmate_storm','dragon_king']],['大局眼力',['one_move','final_shogun','fate_general']]];
+     const modes=[['天下棋戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['不撓不屈',['zero_mercy','final_crown','abyss']],['刹那見切',['demon_board','checkmate_storm','dragon_king']],['大局眼力',['one_move','final_shogun','fate_general']]];
      for(const [label,tracks] of modes){
-      await page.getByRole('button',{name:label==='天下棋戦'?/^評価値/:new RegExp(label)}).click();if(label==='天下棋戦')await page.locator('#rankAuto').click();
+      await page.locator('#modeGrid').getByRole('button',{name:label==='天下棋戦'?/^評価値/:new RegExp(label)}).click();if(label==='天下棋戦')await page.locator('#rankAuto').click();
       await page.waitForFunction(ids=>window.audioQA.some(x=>x[0]==='track'&&ids.includes(x[1])),tracks);
       const track=await page.evaluate(()=>window.audioQA.filter(x=>x[0]==='track').at(-1)[1]);assert.ok(tracks.includes(track));
       await page.locator('#back').click();
@@ -152,7 +152,7 @@ try{
     await page.locator('#pieceTheme').selectOption('double');
     if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
-    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),7);await page.locator('.recordDot').nth(0).click();await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.locator('#recordNext').click();assert.match(await page.locator('#recordTitle').innerText(),/最善手/);await page.locator('#recordNext').click();assert.equal(await page.locator('#recordTitle').innerText(),'絶対感覚');await page.locator('#recordPrev').click();await page.locator('#recordPrev').click();await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/^評価値/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
+    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await page.locator('.recordDot').nth(0).click();await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.locator('#recordNext').click();assert.match(await page.locator('#recordTitle').innerText(),/最善手/);await page.locator('#recordNext').click();assert.equal(await page.locator('#recordTitle').innerText(),'大局眼力');await page.locator('#recordPrev').click();await page.locator('#recordPrev').click();await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/^評価値/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
     await page.locator('#choices button').first().waitFor();
     assert.equal(await page.locator('#choices button').count(),2);assert.match(await page.locator('#instruction').innerText(),/^問題 R\d+/);assert.equal(await page.locator('#boards .activeTurn').innerText(),'▲ 先手');assert.equal(await page.locator('#boards .activeTurn').getAttribute('aria-label'),'▲ 先手番');assert.deepEqual(await page.locator('#boards .turnMark').allTextContents(),['△ 後手','▲ 先手']);await fits('#boards .boardCard,#choices button');
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
@@ -189,7 +189,7 @@ try{
     }
     assert.equal(await page.locator('#next').count(),0);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).total),width===375?6:2);
-    await page.locator('#back').click();await page.getByRole('button',{name:/大局眼力/}).click();
+    await page.locator('#back').click();await page.locator('#modeGrid [data-mode=side]').click();
     await page.locator('#choices button').first().waitFor();
     assert.deepEqual(await page.locator('#choices button').allTextContents(),['先手','後手']);
     await page.locator('#choices button').first().click();await page.locator('#result').waitFor();
@@ -199,15 +199,8 @@ try{
      assert.deepEqual(helpers,{side:[1000,1000,700,700,400,400,200,200,100],score:900,flash:400,exact:26,speed:1234,levels:[0,1,0,20],gaps:[100,301,10000],bands:[0,0,4,5,5,6,9],schedule:[0,1,2,3,4,5,6,7,8,9],white:-500,opening:'opening',phaseBoundaries:['opening','opening','middle','middle','end','end'],abilityFlags:['middle','disadvantage'],abilityTop:3000,forms:[0,1,5,6]});
      page.on('dialog',dialog=>dialog.accept());
      await page.locator('#back').click();
-     await page.getByRole('button',{name:/絶対感覚/}).click();
-     const slots=page.locator('.exactKeySlot'),keys=page.locator('.exactKeyNum');await slots.first().waitFor();assert.equal(await slots.count(),4);assert.equal(await keys.count(),10);await fits('#boards .boardCard,.exactKeySlot,.exactKeyNum,.exactKeyActions button');
-     await keys.nth(4).click();assert.equal(await page.getByRole('button',{name:'判定',exact:true}).isDisabled(),true);
-     await slots.nth(0).click();await keys.nth(1).click();await keys.nth(2).click();await keys.nth(2).click();await keys.nth(0).click();
-     assert.deepEqual(await slots.allTextContents(),['1','2','2','0']);
-     await page.getByRole('button',{name:'正負切替'}).click();assert.equal(await page.getByRole('button',{name:'正負切替'}).innerText(),'−');
-     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-     await page.getByRole('button',{name:'判定',exact:true}).click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/誤差/);assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).modeRatings.exact.n>0));
-     await page.locator('#back').click();
+     assert.equal(await page.locator('#modeGrid [data-mode="exact"]').count(),0);
+     assert.equal(await page.locator('#modeGrid [data-mode="side"]').count(),1);
      await page.getByRole('button',{name:/不撓不屈/}).click();
      const actual=async()=>page.locator('#boards .cell').evaluateAll(cells=>{const find=t=>cells.findIndex(c=>c.querySelector('.glyph')?.textContent===t);const f=find('馬')%9,g=find('龍')%9,h=find('歩兵')%9;const i=f+9*g+81*h;return (-2999+Math.floor(i/2)*137%2999)+(i%2?3000:0);});
      for(let i=0;i<4;i++){
@@ -218,7 +211,7 @@ try{
       if(i<3)await page.locator('#result').waitFor({state:'hidden'});
      }
      await page.locator('#summaryValue').waitFor();assert.match(await page.locator('#summaryValue').innerText(),/pt$/);
-     await page.locator('#summaryHome').click();await page.locator('#otherModes').click();await page.getByRole('button',{name:/刹那見切/}).click();
+     await page.locator('#summaryHome').click();await page.locator('#otherModes').click();await page.locator('#modeGrid [data-mode=flash]').click();
      await page.locator('#boards .board').waitFor();assert.equal(await page.locator('#choices button').count(),0);
      await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/先手番/);
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
@@ -226,9 +219,11 @@ try{
     if(width===375){
      await page.goto(url);await page.locator('#otherModes').click();await page.locator('#modeGrid [data-mode="rankMove"]').click();
      await page.locator('#boards .cell').first().waitFor();assert.equal(await page.locator('#choices button').count(),0);assert.match(await page.locator('#instruction').innerText(),/^局面評価値 [+-]?\d+/);assert.equal(await page.locator('#result').isVisible(),false);
-     const m=await page.evaluate(()=>{const v=current.vs[0];return verifiedBest(v.pos,v.q.best_move);});assert.ok(m);
-     if(m.drop){await page.locator('#boards .handPiece').filter({hasText:m.drop}).last().click();}else await page.locator('#boards [data-square="'+m.from+'"]').click();
-     await page.locator('#boards [data-square="'+m.to+'"]').click();if(await page.locator('#controls button').count())await page.locator('#controls button').filter({hasText:m.promote?/^成る$/:/^成らない$/}).click();
+     // The fixture records 5i6i only when the dragon is on column 5.
+     const dragonSquare=await page.locator('#boards .glyph').filter({hasText:/^龍$/}).evaluate(el=>Number(el.closest('.cell').dataset.square));
+     const destination=dragonSquare%9===5?75:77;
+     await page.locator('#boards [data-square="76"]').click();
+     await page.locator('#boards [data-square="'+destination+'"]').click();
      await page.locator('#result').waitFor();assert.match(await page.locator('#verdict').innerText(),/正解/);assert.match(await page.locator('#delta').innerText(),/^最善手 /);assert.match(await page.locator('#instruction').innerText(),/^局面評価値 /);assert.equal(await page.locator('#hud').innerText(),(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).moveStats.c))+'問正解');assert.equal(await page.locator('#choices #result').count(),1);await page.locator('#back').click();await page.locator('.recordDot').nth(1).click();assert.match(await page.locator('#recordTitle').innerText(),/最善手/);assert.equal(await page.locator('#recordUnit').innerText(),'問正解');await page.locator('.recordDot').nth(0).click();
      await page.goto(url+'battle/');await page.locator('#friend').click();assert.equal(await page.locator('[data-duel-mode]').count(),4);await page.locator('#playerName').fill('テスト棋士');await page.locator('[data-duel-mode="eval"]').click();assert.equal(await page.locator('[data-duel-mode="eval"]').evaluate(e=>e.classList.contains('active')),true);
     }
