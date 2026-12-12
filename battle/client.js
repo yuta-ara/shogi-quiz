@@ -18,7 +18,7 @@ document.addEventListener("pointerdown",enableFeedback,{passive:true});document.
 const syncViewport=()=>{const v=window.visualViewport, height=v?.height||window.innerHeight;document.documentElement.style.setProperty("--screen-height",Math.floor(height)+"px");document.querySelector("main").classList.toggle("keyboard-open",height<window.innerHeight-100);};window.addEventListener("resize",syncViewport);window.visualViewport?.addEventListener("resize",syncViewport);syncViewport();
 const persist=()=>{try{sessionStorage.setItem(STORE,JSON.stringify({token,room,lastFeedbackRound}));}catch{}};
 const message=t=>$("status").textContent=t;
-const friendly=e=>{const m=e?.message||"";if(m==="対戦サーバー更新待ちです")return m;return /[\u3000-\u9fff]/.test(m)&&!(/サーバー|Cloudflare|HTTPS|Worker|JSON|HTTP/i.test(m))?m:"通信できませんでした。もう一度お試しください。";};
+const friendly=e=>{const m=e?.message||"";if(m==="対戦サーバー更新待ちです"||m==="新しい対戦モードはサーバー更新待ちです")return m;return /[\u3000-\u9fff]/.test(m)&&!(/サーバー|Cloudflare|HTTPS|Worker|JSON|HTTP/i.test(m))?m:"通信できませんでした。もう一度お試しください。";};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 async function api(path,body,method="POST"){
  if(!endpoint)throw Error("現在対戦できません。しばらくしてからお試しください。");

@@ -32,7 +32,7 @@ try{
     const fits=async(selector)=>{const rects=await page.locator(selector).evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return {name:n.id||n.className,x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:innerWidth,h:window.visualViewport?.height||innerHeight};}));assert.ok(rects.every(r=>r.x>=-2&&r.y>=-2&&r.right<=r.w+2&&r.bottom<=r.h+2),JSON.stringify(rects));};
     await page.goto(url);await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-home.png',fullPage:true});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','その他モード','設定']);
+    assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','修練の間','設定']);
     await page.locator('#versusMock').click();await page.waitForURL('**/battle/');
     // Exercise the actual selection UI at every viewport, using mocked room responses.
     {
@@ -105,6 +105,33 @@ try{
      await page.waitForFunction(()=>document.querySelector('#phase').textContent==='相手の回答');
      assert.ok(calls.some(x=>!x.draft&&x.decoys.length===2));
      await page.unroute(pattern);await page.evaluate(()=>sessionStorage.removeItem('kigan-battle-v1'));
+ if(width===375){
+  for(const mode of ['eval','race','exact']){
+   await page.goto(url+'/battle/');
+   const q={...hand[0]},shot={...snap,mode,phase:mode==='eval'?'pick':'answer',round:1,picker:0,attempt:0,readyAt:Date.now()-100,deadline:Date.now()+30000,scores:[0,0],hand:mode==='eval'?hand:[],question:mode==='eval'?null:{card:q.card,sfen:q.sfen,points:2},submitted:[false,false],draft:null};
+   const sent=[];
+   await page.route(pattern,async route=>{
+    const req=route.request(),path=new URL(req.url()).pathname,method=req.method(),headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
+    if(method==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    let out={...shot,now:Date.now()};const body=method==='POST'?(req.postDataJSON()||{}):{};
+    if(path==='/health')out={ok:true,roomCodeDigits:4,modes:['eval','move','race','exact']};
+    else if(path.endsWith('/answer')){sent.push(body);if(mode==='exact')shot.submitted=[true,false];else{shot.picker=1;shot.attempt++;}out={...shot,now:Date.now()};}
+    else if(path.endsWith('/pick')){sent.push(body);shot.phase='answer';shot.question={...q};out={...shot,now:Date.now()};}
+    await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(out)});
+   });
+   await page.locator('#friend').click();await page.locator('[data-duel-mode="'+mode+'"]').click();await page.locator('#code').fill('1234');await page.locator('#create').click();
+   if(mode==='eval'){
+    await page.locator('.boardPicker .board').waitFor();assert.equal(await page.locator('.boardPickerCount').textContent(),'1 / 5');
+    for(let i=2;i<=5;i++){await page.getByRole('button',{name:'次の局面',exact:true}).click();assert.equal(await page.locator('.boardPickerCount').textContent(),i+' / 5');}
+    await page.getByRole('button',{name:'この局面を選ぶ',exact:true}).click();await page.locator('.arena[data-layout="evalEdit"] .board').waitFor();await page.locator('.send').click();await page.waitForFunction(()=>document.querySelector('#phase').textContent==='相手の回答');assert.ok(sent.some(x=>x.card==='test-4'));
+   }else if(mode==='race'){
+    await page.locator('.moveStage .board').waitFor();await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();await page.locator('.moveStage [data-square="30"]').click();await page.waitForFunction(()=>document.querySelector('#phase').textContent==='相手の手番');assert.ok(sent.some(x=>x.attempt===0&&x.side));assert.equal(await page.locator('.movePrompt[open]').count(),0);
+   }else{
+    await page.locator('.exactGauge').waitFor();await fits('.exactGauge,.exactGaugeTools,.exactSend');await page.getByRole('button',{name:'+100',exact:true}).click();await page.getByRole('button',{name:'+10',exact:true}).click();assert.equal(await page.locator('.exactGaugeValue').textContent(),'+110');await page.locator('.exactSend').click();await page.waitForFunction(()=>document.querySelector('.exactSend')?.disabled===true);assert.ok(sent.some(x=>x.value===110));
+   }
+   await page.unroute(pattern);await page.evaluate(()=>sessionStorage.removeItem('kigan-battle-v1'));
+  }
+ }
     }
     await page.goto(url);
     if(width===375){
