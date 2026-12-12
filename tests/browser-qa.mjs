@@ -5,6 +5,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 
 await mkdir('qa-screenshots',{recursive:true});
 const html=await readFile(new URL('../index.html',import.meta.url));
+const battleHtml=await readFile(new URL('../battle/index.html',import.meta.url));
 const rows=Array.from({length:728},(_,i)=>{
  const f=i%9, g=Math.floor(i/9)%9, h=Math.floor(i/81);
  const grid=Array.from({length:9},()=>Array(9).fill(null));
@@ -13,6 +14,7 @@ const rows=Array.from({length:728},(_,i)=>{
  return {sfen:ranks.join('/')+' b 2Pp '+(i+1),eval_black:(-2999+Math.floor(i/2)*137%2999)+(i%2?3000:0)};
 });
 const server=createServer(async(req,res)=>{
+ const path=req.url.split('?')[0];if(path==='/battle/'||path==='/battle/index.html'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(battleHtml);return;}if(path==='/battle/client.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('../battle/client.js',import.meta.url)));return;}
  if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url.split('?')[0],import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.split('?')[0]==='/assets/music/boss-audio.js'){try{res.setHeader('Content-Type','application/javascript; charset=utf-8');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
  if(req.url.startsWith('/data/')){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(rows));}
@@ -64,7 +66,7 @@ try{
     assert.equal(await page.locator('#result').isVisible(),false);
     await page.mouse.move(board.x+board.width*.7,board.y+board.height/2);
     await page.mouse.down();await page.mouse.move(board.x+board.width*.2,board.y+board.height/2,{steps:8});await page.mouse.up();
-    await page.locator('#result').waitFor();await page.locator('#hold').click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('#boards')).transform==='none');await fits('#boards .boardCard,#result,#hold');
+    await page.locator('#result').waitFor();await page.locator('#hold').click();assert.equal(await page.locator('#studyOpen').isVisible(),true);if(width===375){await page.locator('#studyOpen').click();await page.locator('#studyDialog').waitFor();assert.equal(await page.locator('#studyBoard .cell').count(),81);await page.locator('#studyClose').click();}await page.waitForFunction(()=>getComputedStyle(document.querySelector('#boards')).transform==='none');await fits('#boards .boardCard,#result,#hold');
     await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-result.png',fullPage:true});
     const result=await page.locator('#delta').innerText();
     assert.match(result,/評価値/);await page.waitForTimeout(1800);
