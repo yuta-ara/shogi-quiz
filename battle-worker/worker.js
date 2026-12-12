@@ -99,6 +99,7 @@ async function settleExact(s,env,reason){
 }
 async function answer(s,env,move,now){const i=1-s.picker;if(!applyRound(s,move,now))await startPick(s,env,i,now);}
 async function pickTimeout(s,env,now){
+ if(s.mode==="eval"){const i=1-s.picker,points=s.scores[s.picker];s.scores[s.picker]=0;recordResult(s,{round:s.round,player:i,answerer:null,correct:null,points,reason:"pick_timeout",mode:s.mode});finish(s,i,"pick_timeout");return;}
  if(s.mode==="move"&&s.hand.length){const c=s.hand.find(x=>x.card===s.draft?.card)||s.hand[0];const options=buildOptions(c,s.draft?.card===c.card?s.draft.decoys:[])||buildOptions(c,[]);pick(s,c,now,options);return;}const i=1-s.picker,points=s.mode==="move"?1:Math.max(0,...s.hand.map(c=>c.points));
  if(s.mode==="move")s.scores[i]=Math.min(MOVE_GOAL,s.scores[i]+points);else s.scores[1-i]=Math.max(0,s.scores[1-i]-points);
  recordResult(s,{round:s.round,player:i,answerer:null,correct:null,points,reason:"pick_timeout",mode:s.mode});
@@ -178,7 +179,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.29",spectatorVersion:1,raceTurnMs:RACE_TURN_MS,modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.30",spectatorVersion:1,raceTurnMs:RACE_TURN_MS,modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:await req.text()});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){

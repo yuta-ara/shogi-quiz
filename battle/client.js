@@ -101,7 +101,7 @@ function cinematic(last,own){
  portrait.setAttribute("aria-label","相手のプロフィール画像");scene.append(portrait);
  if(sharedMode(last.mode)){const result=el("div","roundReveal");result.append(el("strong","",last.player==null?(last.reason==="answer_timeout"?"時間切れ":"引き分け"):own?"獲得 +1":"相手 +1"));if(last.mode==="exact"){result.append(el("span","","正解 "+last.eval));for(const i of [state.me,1-state.me])result.append(el("span","",(i===state.me?"あなた":"相手")+"："+(last.answers?.[i]==null?"未回答":last.answers[i]+" ／ 誤差 "+last.errors[i])));}result.append(el("span","","最善手 "+(last.bestLabel||"—")));scene.append(result);a.append(scene);$("phase").textContent="第"+last.round+"問 結果";$("clock").textContent="";$("timebar").style.width="0%";return;}
  {const result=el("div","roundReveal");const answerer=last.answerer===state.me?"あなた":state.names?.[last.answerer]||"相手";
- result.append(el("strong","",last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"回答時間切れ":last.correct?"○ 正解":"× 不正解"));
+ result.append(el("strong","",last.reason==="pick_timeout"?"出題時間切れ":last.reason==="answer_timeout"?"時間切れ・不正解":last.correct?"○ 正解":"× 不正解"));
  if(last.reason!=="pick_timeout"){const picked=last.mode==="move"?last.moveLabel:last.move==="black"?"先手有利":last.move==="white"?"後手有利":null;result.append(el("span","",answerer+"："+(picked||"時間切れ")));result.append(el("span","","正解："+(last.mode==="eval"?(last.eval>0?"先手有利":"後手有利")+" "+last.eval:last.bestLabel||"—")));if(last.mode==="eval")result.append(el("span","","最善手 "+(last.bestLabel||"—")));}
  result.append(el("strong","",(state.names?.[last.player]||(own?"あなた":"相手"))+(last.mode==="move"?" +"+last.points+" pt":last.points?" 攻撃 "+last.points+" HP":" ダメージなし")));scene.append(result);}
  a.append(scene);
@@ -393,7 +393,7 @@ function peerWaiting(title){
 function render(){
  if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";
  if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const x=el("button","primary","パスワードをコピー");x.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);x.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(x);}a.append(w);return;}
- if(s.phase==="end"){$("phase").textContent="対局終了";const reason={goal:sharedMode(s.mode)?"5点先取":s.mode==="move"?"10点先取":"HP 0",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"};const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",reason[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const x=el("button","primary","ロビーに戻る");x.onclick=()=>{room="";persist();lobby();};w.append(x);a.append(w);return;}
+ if(s.phase==="end"){$("phase").textContent="対局終了";const reason={goal:sharedMode(s.mode)?"5点先取":s.mode==="move"?"10点先取":"HP 0",pick_timeout:"出題時間切れ・即敗北",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"};const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",reason[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const x=el("button","primary","ロビーに戻る");x.onclick=()=>{room="";persist();lobby();};w.append(x);a.append(w);return;}
  if(s.rules!=="dual"){$("phase").textContent="対戦ルール更新待ち";a.append(wait("サーバー更新待ち","接続は成功しています"));return;}
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
  if(s.phase==="answer"&&sharedMode(s.mode)){renderShared(s,a);return;}
