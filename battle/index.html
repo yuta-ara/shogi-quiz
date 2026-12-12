@@ -195,6 +195,7 @@ main:has(.arena:is([data-layout="sharedAnswer"],[data-layout="answer"],[data-lay
  .arena[data-layout="sharedAnswer"] .sharedFooter{align-self:center}
 }
 @media(min-width:620px) and (orientation:landscape) and (max-height:520px){
+ #lobby .friendPanel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
  #battle:has(.arena:is([data-layout="sharedAnswer"],[data-layout="answer"],[data-layout="observe"],[data-layout="boardSelect"],[data-layout="moveEdit"],[data-layout="evalEdit"])){
   grid-template-columns:minmax(0,1fr) minmax(245px,38%);
   grid-template-rows:auto auto 3px auto minmax(0,1fr);
