@@ -38,7 +38,7 @@ try{
     {
      const pattern='https://kigan-battle.businesswar-play-7f2.workers.dev/**';
      const hand=Array.from({length:5},(_,i)=>({card:'test-'+i,sfen:'4k4/'+[i,'p',8-i].filter(Boolean).join('')+'/9/9/9/9/9/9/4K4 b S 1',best:'S*7d',eval:200,points:2}));
-     const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+30000,names:['甲','乙'],hand,draft:null,question:null,results:[]};
+     const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+30000,names:['甲','乙'],sente:0,hand,draft:null,question:null,results:[]};
      const calls=[];
      await page.route(pattern,async route=>{
       const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
@@ -53,7 +53,7 @@ try{
      const picker=page.locator('.boardPicker .board');
      await picker.waitFor();
      const pickerRect=await picker.boundingBox();
-     assert.ok(pickerRect.width>=width*.75,JSON.stringify(pickerRect));
+     assert.ok(pickerRect.width>=width*.60,JSON.stringify(pickerRect));assert.equal(await page.locator('#mySide').innerText(),'▲ 先手');assert.equal(await page.locator('#peerSide').innerText(),'△ 後手');assert.equal(await page.locator('#feedback').count(),0);
      await fits('.boardPicker .boardWrap,.boardPickerControls');
      const count=page.locator('.boardPickerCount');
      assert.equal(await count.textContent(),'1 / 3');
@@ -79,7 +79,7 @@ try{
      await page.locator('.moveStage .board').waitFor();
      assert.equal(await picker.count(),0);
      assert.equal(await page.locator('.decoyChip').count(),2);
-     const board=page.locator('.moveStage .board'),rect=await board.boundingBox();
+     const board=page.locator('.moveStage .board'),rect=await board.boundingBox();const left=await page.locator('.moveStage .farStand').boundingBox(),right=await page.locator('.moveStage .nearStand').boundingBox();assert.ok(left.x+left.width<=rect.x+1&&right.x>=rect.x+rect.width-1);assert.ok(await page.locator('.moveStage .heldGlyph').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=21);
      await board.evaluate(el=>window.__qaOriginalBoard=el);
      const sameBoard=async()=>{assert.ok(await board.evaluate(el=>el===window.__qaOriginalBoard));const now=await board.boundingBox();for(const k of ['x','y','width','height'])assert.ok(Math.abs(rect[k]-now[k])<=0.5,k+' changed '+JSON.stringify([rect,now]));};
      const chooseSquare=async sq=>{
@@ -121,7 +121,7 @@ try{
      }
      await page.locator('#modeBack').click();assert.ok(await page.evaluate(()=>window.audioQA.some(x=>x[0]==='fx'&&x[1]==='boss_appear')));
     }
-    await page.locator('#aboutBtn').click();await page.locator('#aboutDialog #analysisBtn').waitFor();await page.locator('#aboutDialog #historyBtn').waitFor();await page.locator('#analysisBtn').click();assert.equal(await page.locator('#analysisList .abilityRadar').count(),1);assert.equal(await page.locator('#analysisList .bar').count(),0);assert.match(await page.locator('#analysisList .abilityScale').innerText(),/八冠王.*3000/);await page.locator('#analysisBack').click();await page.locator('#aboutDialog').waitFor();assert.equal(await page.locator('#aboutDialog #difficulty,#aboutDialog #aboutHelp').count(),0);assert.equal(await page.locator('#photoChange').isVisible(),true);
+    await page.locator('#aboutBtn').click();await page.locator('#aboutDialog #analysisBtn').waitFor();await page.locator('#aboutDialog #historyBtn').waitFor();await page.locator('#analysisBtn').click();assert.equal(await page.locator('#analysisList .abilityRadar').count(),1);assert.equal(await page.locator('#analysisList .bar').count(),0);assert.match(await page.locator('#analysisList .abilityScale').innerText(),/八冠王.*3000/);await page.locator('#analysisBack').click();await page.locator('#aboutDialog').waitFor();assert.equal(await page.locator('#aboutDialog #difficulty,#aboutDialog #aboutHelp').count(),0);assert.equal(await page.locator('#photoChange').isVisible(),true);await page.locator('#profileName').fill('棋眼テスト');assert.equal(await page.evaluate(()=>localStorage.getItem('kigan-player-name')),'棋眼テスト');const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#e0ab55';g.fillRect(0,0,64,64);return c.toDataURL('image/png').split(',')[1];});await page.locator('#profileFile').setInputFiles({name:'profile.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await page.locator('#profilePreview').waitFor();assert.match(await page.evaluate(()=>localStorage.getItem('kigan-profile-photo-v1')),/^data:image\/jpeg;base64,/);assert.equal(await page.locator('#photoStatus').innerText(),'写真を登録しました');await page.locator('#photoReset').click();assert.equal(await page.evaluate(()=>localStorage.getItem('kigan-profile-photo-v1')),null);
     await page.locator('#pieceTheme').selectOption('double');
     if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();

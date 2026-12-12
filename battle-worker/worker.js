@@ -52,7 +52,7 @@ function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MA
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
  const own=s.phase==="pick"&&s.picker===i,mode=modeOf(s.mode),q=s.question;
- return {rules:"dual",mode,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ return {rules:"dual",mode,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,sente:Number.isInteger(s.sente)?s.sente:null,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],draft:own?s.draft||null:null,question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
 async function startPick(s,env,picker,now){const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
@@ -109,9 +109,10 @@ export class BattleRoom {
   let i=s.players.findIndex(p=>p.token===token);
   if(action==="join"&&i<0){
    if(s.phase!=="wait"||s.players.length!==1||now>=s.deadline||now-s.players[0].seen>GRACE)return fail("部屋が満員か、待機時間が終了しています",409);
-   if(body.mode&&modeOf(body.mode)!==s.mode)return fail("対戦モードが違います",409);s.players.push({token,seen:now,name:cleanName(body.name)});i=1;await startPick(s,this.env,rand(2),now);s.players[0].seen=Date.now();s.players[1].seen=Date.now();
+   if(body.mode&&modeOf(body.mode)!==s.mode)return fail("対戦モードが違います",409);s.players.push({token,seen:now,name:cleanName(body.name)});i=1;s.sente=rand(2);await startPick(s,this.env,s.sente,now);s.players[0].seen=Date.now();s.players[1].seen=Date.now();
   }
   if(i<0)return fail("参加者ではありません",403);
+  if(s.players.length===2&&!Number.isInteger(s.sente)&&Number.isInteger(s.picker)&&s.round>0){s.sente=(s.round%2===1?s.picker:1-s.picker);await this.ctx.storage.put("state",s);}
   if(action==="peer-profile"){const p=s.players[1-i];return json({version:p?.photoVersion||"",photo:p?.photo||""});}
   if(action==="profile"){if(s.phase==="end")return fail("対局終了",409);if(!validPhoto(body.photo))return fail("画像形式が無効です",400);const p=s.players[i];if((p.photo||"")!==body.photo){p.photo=body.photo;p.photoVersion=body.photo?crypto.randomUUID():"";await this.ctx.storage.put("state",s);if(body.photo)await this.ctx.storage.setAlarm(Date.now()+15*60*1000);}return json({ok:true});}
   if(s.phase!=="end"){
@@ -143,7 +144,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.24"});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.25"});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:await req.text()});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
