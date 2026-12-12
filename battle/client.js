@@ -290,26 +290,40 @@ function chooseMoveBoard(arena){
 }
 function renderShared(s,a){
  const q=s.question;if(!q){a.append(wait("準備中",""));return;}
- a.dataset.layout="sharedAnswer";const stage=el("div","cardStage"),footer=el("div","sharedFooter");
+ a.dataset.layout="sharedAnswer";
+ const stage=el("div","cardStage"),footer=el("div","sharedFooter"),status=el("div","sharedStatus");
+ const note=el("span","sharedNote");
+ status.append(note);
+ footer.append(status);
+ $("phase").textContent=s.mode==="race"?"早押し":"絶対感覚";
  if(s.mode==="race"){
-  const own=s.picker===s.me;$("phase").textContent=own?"あなたの手番":"相手の手番";
+  const own=s.picker===s.me;
   const dialog=el("dialog","movePrompt");dialog.setAttribute("aria-labelledby","movePrompt");
   if(own){stage.classList.add("moveStage");moveEditor(q,stage,dialog,m=>action("answer",m,stage),true);}
   else stage.append(board(q.sfen));
-  footer.append(el("div","raceTurn",own?"最善手を指す":"相手の指し手を待つ"),dialog);
+  note.textContent=own?"最善手を指す":"相手の指し手を待つ";
+  status.append(el("strong","sharedTurn",own?"あなたの手番":"相手の手番"));
+  footer.append(dialog);
  }else{
-  $("phase").textContent="絶対感覚";stage.append(board(q.sfen));
+  stage.append(board(q.sfen));
   const peer=el("div","exactPeerStatus",s.submitted?.[1-s.me]?"相手：回答済み":"相手：考慮中");peer.id="sharedPeerStatus";
-  const locked=!!s.submitted?.[s.me];let value=0;const readout=el("strong","exactGaugeValue","0"),sign=el("span","exactGaugeSide","互角"),head=el("div","exactGaugeHead");head.append(sign,readout,peer);
+  const locked=!!s.submitted?.[s.me];let value=0;
+  const readout=el("strong","exactGaugeValue","0");
+  const sign=note;
+  sign.textContent="互角";
+  status.append(readout,peer);
   const range=el("input","exactGauge");range.type="range";range.min="-3000";range.max="3000";range.step="1";range.value="0";range.setAttribute("aria-label","先手基準の評価値");
-  const limits=el("div","exactGaugeLimits");limits.append(el("span","","−3000"),el("span","","0"),el("span","","+3000"));
+  const gaugeRow=el("div","exactGaugeRow");
+  gaugeRow.append(el("span","","−3000"),range,el("span","","+3000"));
   const tools=el("div","exactGaugeTools");
   const update=n=>{value=Math.max(-3000,Math.min(3000,Math.round(n)));range.value=String(value);readout.textContent=(value>0?"+":"")+value;sign.textContent=value>0?"先手有利":value<0?"後手有利":"互角";};
   range.oninput=()=>update(Number(range.value));
   for(const n of [-100,-10,10,100]){const x=el("button","",n>0?"+"+n:String(n));x.onclick=()=>update(value+n);tools.append(x);}
   const send=el("button","primary exactSend","回答確定");send.onclick=()=>action("answer",value,stage);
-  if(locked){readout.textContent="回答済み";sign.textContent="";range.disabled=true;for(const x of tools.children)x.disabled=true;send.disabled=true;send.textContent="相手の回答待ち";}
-  footer.append(head,range,limits,tools,send);
+  if(locked){readout.textContent="回答済み";sign.textContent="";range.disabled=true;for(const x of tools.children)x.disabled=true;send.disabled=true;send.textContent="回答済み";}
+  const actions=el("div","exactActions");
+  actions.append(tools,send);
+  footer.append(gaugeRow,actions);
  }
  a.append(stage,footer);
 }
