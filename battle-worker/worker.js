@@ -2,7 +2,7 @@ import {parseSfen,verifiedBest,toUSI,bestMoveLabel,shogiLegal,owner} from "./sho
 // Server-authoritative room state. No answer or hand leaks to the other player.
 const GOAL=10000, MOVE_GOAL=10, PICK_MS=30000, MOVE_PICK_MS=30000, ANSWER_MS=30000, GRACE=20000, WAIT_MS=300000;
 const modeOf=x=>["move","eval","race","exact"].includes(x)?x:"move";
-const RACE_TURN_MS=10000, RACE_MAX_TURNS=3;
+const RACE_TURN_MS=10000;
 const sharedMode=m=>m==="race"||m==="exact",SHARED_GOAL=5;
 const cleanName=x=>typeof x==="string"?Array.from(x.trim()).slice(0,16).join(""):"";
 const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
@@ -83,11 +83,8 @@ async function settleShared(s,env,player,reason,move=null){
  const first=s.round%2===0?s.sente:1-s.sente;await startPick(s,env,first,Date.now());
 }
 async function nextRaceTurn(s,env,now,delay=0){
+ // A race round advances only on a correct best move. Wrong moves and timeouts pass the turn.
  s.attempt++;
- if(s.attempt>=RACE_MAX_TURNS){
-  await settleShared(s,env,null,"answer_timeout");
-  return;
- }
  s.picker=1-s.picker;
  s.readyAt=now+delay;
  s.deadline=s.readyAt+RACE_TURN_MS;
@@ -186,7 +183,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.31",spectatorVersion:2,raceTurnMs:RACE_TURN_MS,modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,rules:"dual",initialHP:GOAL,moveGoal:MOVE_GOAL,release:"10.32",spectatorVersion:2,raceTurnMs:RACE_TURN_MS,modes:["move","eval","race","exact"],sharedGoal:SHARED_GOAL});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:await req.text()});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){
