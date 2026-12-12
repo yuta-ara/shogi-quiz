@@ -1,8 +1,8 @@
 # 棋眼・オンライン対戦
 
 ## 起動
-1. CloudflareのWorkersプロジェクトを新規作成。既存の企業ウォーズとは別のWorkerとして配置する。
-2. GitHubのこのリポジトリを接続し、本番ブランチ main を指定。Workerのルートディレクトリは battle-worker、デプロイコマンドは npx wrangler deploy。wrangler.toml の ROOM binding と SQLite Durable Object migration を使用する。
+1. Cloudflareの Workers & Pages から既存の `kigan-battle` を開く。
+2. 設定 → ビルドで GitHub の `yuta-ara/shogi-quiz` を接続する。本番ブランチは `main`、ルートディレクトリは `battle-worker`、ビルドコマンドは空欄、デプロイコマンドは `npx wrangler deploy`。`wrangler.toml` の `ROOMS` バインディングと SQLite Durable Object のマイグレーションを使用する。
    CLI の場合: cd battle-worker && npx wrangler login && npx wrangler deploy
 3. GitHub Pages の data/ が公開されていることを確認。別のホストなら wrangler.toml の DATA_BASE（末尾 / 必須）を変更。フロント側の配信オリジンも ALLOWED_ORIGINS に追加する。
 4. デプロイ後に Worker URL の /health が {"ok":true,"roomCodeDigits":4} を返すことを確認。
