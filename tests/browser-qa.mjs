@@ -225,7 +225,7 @@ try{
      await page.locator('#boards [data-square="76"]').click();
      await page.locator('#boards [data-square="'+destination+'"]').click();
      await page.locator('#result').waitFor();assert.match(await page.locator('#verdict').innerText(),/正解/);assert.match(await page.locator('#delta').innerText(),/^最善手 /);assert.match(await page.locator('#instruction').innerText(),/^局面評価値 /);assert.equal(await page.locator('#hud').innerText(),(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).moveStats.c))+'問正解');assert.equal(await page.locator('#choices #result').count(),1);await page.locator('#back').click();await page.locator('.recordDot').nth(1).click();assert.match(await page.locator('#recordTitle').innerText(),/最善手/);assert.equal(await page.locator('#recordUnit').innerText(),'問正解');await page.locator('.recordDot').nth(0).click();
-     await page.goto(url+'battle/');await page.locator('#friend').click();assert.equal(await page.locator('[data-duel-mode]').count(),4);await page.locator('#playerName').fill('テスト棋士');await page.locator('[data-duel-mode="eval"]').click();assert.equal(await page.locator('[data-duel-mode="eval"]').evaluate(e=>e.classList.contains('active')),true);
+     await page.goto(url+'/battle/');await page.locator('#friend').click();assert.equal(await page.locator('[data-duel-mode]').count(),4);await page.locator('#playerName').fill('テスト棋士');await page.locator('[data-duel-mode="eval"]').click();assert.equal(await page.locator('[data-duel-mode="eval"]').evaluate(e=>e.classList.contains('active')),true);
     }
     assert.deepEqual(errors,[]);await page.close();console.log(name,width,'PASS');
    }
