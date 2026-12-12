@@ -132,13 +132,13 @@ try{
    await page.unroute(pattern);await page.evaluate(()=>sessionStorage.removeItem('kigan-battle-v1'));
   }
   await page.goto(url+'/battle/');
-  let watchCalls=[],watchSnap={watch:true,room:'1234',matchId:'watch-test',mode:'exact',phase:'answer',round:1,picker:0,sente:0,scores:[1,2],names:['甲','乙'],connected:2,deadline:Date.now()+30000,submitted:[true,false],question:{sfen:hand[0].sfen,points:2},last:null};
+  let watchCalls=[],watchSnap={watch:true,room:'1234',matchId:'watch-test',mode:'exact',phase:'answer',round:1,picker:0,sente:0,scores:[1,2],names:['甲','乙'],connected:2,deadline:Date.now()+30000,submitted:[true,false],answers:[100,null],live:{round:1,values:[100,70]},question:{sfen:hand[0].sfen,points:2,eval:110,best:hand[0].best,bestLabel:'▲７四銀打'},last:null};
   await page.route(pattern,async route=>{
    const req=route.request(),path=new URL(req.url()).pathname;const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
    if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
    watchCalls.push([req.method(),path]);await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify({...watchSnap,now:Date.now()})});
   });
-  await page.locator('#watchOpen').click();await page.locator('#watchCode').fill('1234');await page.locator('#watchStart').click();await page.locator('.arena[data-layout="watchBoard"] .board').waitFor();assert.equal(await page.locator('#myName').textContent(),'甲');assert.equal(await page.locator('#peerName').textContent(),'乙');assert.equal(await page.locator('#mine').textContent(),'1/5');assert.equal(await page.locator('#arena button,#arena input').count(),0);assert.match(await page.locator('.watchFooter').textContent(),/回答済み/);
+  await page.locator('#watchOpen').click();await page.locator('#watchCode').fill('1234');await page.locator('#watchStart').click();await page.locator('.arena[data-layout="watchBoard"] .board').waitFor();assert.equal(await page.locator('#myName').textContent(),'甲');assert.equal(await page.locator('#peerName').textContent(),'乙');assert.equal(await page.locator('#mine').textContent(),'1/5');assert.equal(await page.locator('#arena button,#arena input').count(),0);assert.match(await page.locator('.watchFooter').textContent(),/確定.*\+100/);assert.match(await page.locator('.watchFooter').textContent(),/入力中.*\+70/);assert.match(await page.locator('.watchTruth').textContent(),/正解 \+110/);
   watchSnap={...watchSnap,phase:'end',winner:1,last:{round:1,mode:'exact',player:1,points:1,reason:'answer',eval:110,bestLabel:'▲７四銀打',answers:[100,110],errors:[10,0]}};
   await page.locator('.watchReveal').waitFor();assert.match(await page.locator('.watchReveal').textContent(),/最善手/);await page.waitForFunction(()=>document.querySelector('#phase').textContent==='対局終了');
   await page.locator('#quit').click();assert.equal(await page.locator('#watchOpen').isVisible(),true);assert.ok(watchCalls.every(([method,path])=>method==='GET'&&path==='/rooms/1234/watch'));await page.unroute(pattern);

@@ -262,7 +262,7 @@ function chooseMoveBoard(arena){
 
  function draw(){
   stage.replaceChildren(board(candidates[selected].sfen));if(state.mode==="eval"){const card=candidates[selected];$("phase").textContent="局面を選ぶ · "+(card.eval>0?"+":"")+card.eval+" / "+card.points+" HP";}
-  count.textContent=(selected+1)+" / "+candidates.length;
+  count.textContent=(selected+1)+" / "+candidates.length;sendWatchLive({card:candidates[selected].card,editing:false});
  }
  function step(direction){
   if(busy||fxRunning)return;
@@ -275,6 +275,7 @@ function chooseMoveBoard(arena){
   if(busy||fxRunning)return;
   selectionCue();
   editorOpen=true;
+  sendWatchLive({card:candidates[selected].card,editing:true},true);
   if(state.mode==="move")saveDraft(candidates[selected]);
   renderHand();
  };
@@ -325,10 +326,11 @@ function renderShared(s,a){
   const gaugeRow=el("div","exactGaugeRow");
   gaugeRow.append(el("span","","−3000"),range,el("span","","+3000"));
   const tools=el("div","exactGaugeTools");
-  const update=n=>{value=Math.max(-3000,Math.min(3000,Math.round(n)));range.value=String(value);readout.textContent=(value>0?"+":"")+value;sign.textContent=value>0?"先手有利":value<0?"後手有利":"互角";};
+  const update=n=>{value=Math.max(-3000,Math.min(3000,Math.round(n)));range.value=String(value);readout.textContent=(value>0?"+":"")+value;sign.textContent=value>0?"先手有利":value<0?"後手有利":"互角";sendWatchLive({value});};
   range.oninput=()=>update(Number(range.value));
   for(const n of [-100,-10,10,100]){const x=el("button","",n>0?"+"+n:String(n));x.onclick=()=>update(value+n);tools.append(x);}
   const send=el("button","primary exactSend","回答確定");send.onclick=()=>action("answer",value,stage);
+  if(!locked)sendWatchLive({value:0});
   if(locked){readout.textContent="回答済み";sign.textContent="";range.disabled=true;for(const x of tools.children)x.disabled=true;send.disabled=true;send.textContent="回答済み";}
   const actions=el("div","exactActions");
   actions.append(tools,send);
@@ -368,20 +370,22 @@ function watchTick(){if(!watchState||watchAnimating)return;const s=watchState,du
  const ms=s.deadline?Math.min(duration,Math.max(0,s.deadline-Date.now()-watchOffset)):0;
  $("clock").textContent=watchRevealUntil>Date.now()||!["pick","answer"].includes(s.phase)?"":Math.ceil(ms/1000)+"秒";$("timebar").style.width=(watchRevealUntil>Date.now()?0:ms/duration*100)+"%";if(watchRevealUntil&&Date.now()>=watchRevealUntil){watchRevealUntil=0;watchKey="";renderWatch();}}
 let watchOffset=0;
+const signed=v=>Number.isFinite(v)?(v>0?"+":"")+v:"—";
 function renderWatch(){
- const s=watchState;if(!s||watchAnimating)return;const a=$("arena"),reveal=watchRevealUntil>Date.now(),key=[s.matchId,s.phase,s.round,s.picker,s.attempt,s.submitted?.join(),!!s.question,reveal].join(":");if(key===watchKey)return;watchKey=key;a.replaceChildren();a.dataset.layout="wait";
+ const s=watchState;if(!s||watchAnimating)return;const a=$("arena"),reveal=watchRevealUntil>Date.now(),key=[s.matchId,s.phase,s.round,s.picker,s.attempt,s.submitted?.join(),!!s.question,reveal,JSON.stringify(s.live),JSON.stringify(s.draft),JSON.stringify(s.answers)].join(":");if(key===watchKey)return;watchKey=key;a.replaceChildren();a.dataset.layout="wait";
  const n=i=>s.names?.[i]||"棋士";
- if(reveal&&s.last){const l=s.last,p=el("div","watchReveal");$("phase").textContent="第"+l.round+"問 結果";p.append(el("strong","",l.reason==="pick_timeout"?"出題時間切れ":l.reason==="answer_timeout"?"時間切れ":l.mode==="exact"||l.mode==="race"?(l.player==null?"引き分け":n(l.player)+" 正解"):l.correct?"正解":"不正解"));if(l.eval!=null)p.append(el("span","","評価値 "+(l.eval>0?"+":"")+l.eval));if(l.bestLabel)p.append(el("span","","最善手 "+l.bestLabel));if(l.mode==="exact")for(const i of [0,1])p.append(el("span","",n(i)+"："+(l.answers?.[i]==null?"未回答":l.answers[i]+" ／ 誤差 "+l.errors[i])));else if(l.moveLabel)p.append(el("span","",n(l.answerer)+"："+l.moveLabel));if(l.player!=null&&l.points>0)p.append(el("span","watchRevealScore",n(l.player)+(l.mode==="eval"?" 攻撃 ":" +")+l.points+(l.mode==="eval"?" HP":" pt")));a.append(p);return;}
+ if(reveal&&s.last){const l=s.last,p=el("div","watchReveal");$("phase").textContent="第"+l.round+"問 結果";p.append(el("strong","",l.reason==="pick_timeout"?"出題時間切れ":l.reason==="answer_timeout"?"時間切れ":l.mode==="exact"||l.mode==="race"?(l.player==null?"引き分け":n(l.player)+" 獲得"):l.correct?"正解":"不正解"));if(l.eval!=null)p.append(el("span","","評価値 "+(l.eval>0?"+":"")+l.eval));if(l.bestLabel)p.append(el("span","","最善手 "+l.bestLabel));if(l.mode==="exact")for(const i of [0,1])p.append(el("span","",n(i)+"："+(l.answers?.[i]==null?"未回答":l.answers[i]+" ／ 誤差 "+l.errors[i])));else if(l.mode==="eval"&&l.answerer!=null)p.append(el("span","",n(l.answerer)+"："+(l.move==="black"?"先手有利":l.move==="white"?"後手有利":"未回答")));else if(l.moveLabel)p.append(el("span","",n(l.answerer)+"："+l.moveLabel));if(l.player!=null&&l.points>0)p.append(el("span","watchRevealScore",n(l.player)+(l.mode==="eval"?" 攻撃 ":" +")+l.points+(l.mode==="eval"?" HP":" pt")));a.append(p);return;}
  if(s.phase==="end"){$("phase").textContent="対局終了";a.append(wait(s.winner==null?"対局終了":n(s.winner)+" の勝利","観戦終了"));return;}
  if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";a.append(wait("対戦開始待ち",""));return;}
- if(s.phase==="pick"){$("phase").textContent=n(s.picker)+" が出題中";a.append(wait(n(s.picker)+" が局面を選択中",""));return;}
+ if(s.phase==="pick"){$("phase").textContent=n(s.picker)+" が出題中";const hand=s.hand||[],card=hand.find(c=>c.card===s.live?.card)||hand.find(c=>c.card===s.draft?.card)||hand[0];if(!card){a.append(wait(n(s.picker)+" が局面を選択中",""));return;}a.dataset.layout="watchBoard";const stage=el("div","cardStage"),footer=el("div","watchFooter");stage.append(board(card.sfen));const index=hand.indexOf(card);footer.append(el("span","watchPickStatus",(s.live?.editing?"出題準備":"候補閲覧")+" "+(index+1)+" / "+hand.length+"　評価値 "+signed(card.eval)),el("span","watchTruth","最善手 "+(card.bestLabel||"—")+(s.mode==="eval"?" ／ 攻撃力 "+card.points+" HP":"")));if(s.mode==="move"){const ds=s.draft?.card===card.card?s.draft.decoys||[]:[];footer.append(el("span","watchDecoys","誤答候補："+(ds.length?ds.map(m=>choiceLabel(parseSfen(card.sfen),m)).join(" ／ "):"未選択")));}a.append(stage,footer);return;}
  $("phase").textContent=s.mode==="exact"?"絶対感覚":s.mode==="race"?n(s.picker)+" の手番":n(1-s.picker)+" が回答中";
  if(!s.question){a.append(wait("局面準備中",""));return;}
  a.dataset.layout="watchBoard";const stage=el("div","cardStage");stage.append(board(s.question.sfen));const footer=el("div","watchFooter");
- if(s.mode==="move"){const list=el("div","watchChoices"),pos=parseSfen(s.question.sfen);for(const m of s.question.options||[])list.append(el("span","",choiceLabel(pos,m)));footer.append(list);}
+ if(s.mode==="move"){const list=el("div","watchChoices"),pos=parseSfen(s.question.sfen);for(const m of s.question.options||[])list.append(el("span",m===s.question.best?"watchCorrectChoice":"",choiceLabel(pos,m)));footer.append(list);}
  else if(s.mode==="eval")footer.append(el("span","","先手有利 ／ 後手有利　攻撃力 "+s.question.points+" HP"));
- else if(s.mode==="exact")footer.append(el("span","",n(0)+"："+(s.submitted?.[0]?"回答済み":"考慮中")+" ／ "+n(1)+"："+(s.submitted?.[1]?"回答済み":"考慮中")));
+ else if(s.mode==="exact"){const values=el("div","watchValues");for(const i of [0,1]){const v=s.answers?.[i]??s.live?.values?.[i],item=el("div","watchValue");item.append(el("small","",n(i)+(s.submitted?.[i]?"・確定":"・入力中")),el("strong","",signed(v)));values.append(item);}footer.append(values);}
  else footer.append(el("span","","最善手を探しています"));
+ if(s.question.bestLabel)footer.append(el("span","watchTruth","正解 "+signed(s.question.eval)+" ／ 最善手 "+s.question.bestLabel));
  a.append(stage,footer);
 }
 function peerWaiting(title){
@@ -404,6 +408,8 @@ function render(){
  }
  $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";if(s.phase==="answer"&&s.question){a.dataset.layout="observe";const stage=el("div","cardStage");stage.append(board(s.question.sfen));a.append(stage);}else a.append(peerWaiting((s.names?.[1-s.me]||"相手")+"が出題中"));
 }
+let watchLiveTimer=null;
+function sendWatchLive(payload,immediate=false){if(!state||!/^\d{4}$/.test(room)||watchRoom)return;clearTimeout(watchLiveTimer);const id=room,round=state.round,gen=generation,phase=state.phase;const send=()=>{if(gen===generation&&room===id&&state?.round===round&&state.phase===phase)api("/rooms/"+id+"/watch-live",{round,...payload}).catch(()=>{});};if(immediate)send();else watchLiveTimer=setTimeout(send,180);}
 let draftTail=Promise.resolve();
 function saveDraft(q){const id=room,round=state.round,body={round,card:q.card,decoys:decoys.slice(),draft:true};draftTail=draftTail.catch(()=>{}).then(()=>{if(room===id&&state?.phase==="pick"&&state.round===round)return api("/rooms/"+id+"/pick",body);}).catch(()=>{});}
 function renderHand(){
