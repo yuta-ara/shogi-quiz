@@ -115,7 +115,7 @@ try{
     if(method==='OPTIONS'){await route.fulfill({status:204,headers});return;}
     let out={...shot,now:Date.now()};const body=method==='POST'?(req.postDataJSON()||{}):{};
     if(path==='/health')out={ok:true,roomCodeDigits:4,modes:['eval','move','race','exact']};
-    else if(path.endsWith('/answer')){sent.push(body);if(mode==='exact')shot.submitted=[true,false];else{shot.picker=1;shot.attempt++;}out={...shot,now:Date.now()};}
+    else if(path.endsWith('/answer')){sent.push(body);if(mode==='exact')shot.submitted=[true,false];else{shot.raceMove={round:shot.round,attempt:shot.attempt,player:0,sfen:q.sfen,move:body.side,correct:false,at:Date.now()};shot.picker=1;shot.attempt++;}out={...shot,now:Date.now()};}
     else if(path.endsWith('/pick')){sent.push(body);shot.phase='answer';shot.question={...q};out={...shot,now:Date.now()};}
     await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(out)});
    });
@@ -125,12 +125,23 @@ try{
     for(let i=2;i<=5;i++){await page.getByRole('button',{name:'次の局面',exact:true}).click();assert.equal(await page.locator('.boardPickerCount').textContent(),i+' / 5');}
     await page.getByRole('button',{name:'この局面を選ぶ',exact:true}).click();await page.locator('.arena[data-layout="evalEdit"] .board').waitFor();await page.locator('.send').click();await page.waitForFunction(()=>document.querySelector('#phase').textContent==='相手の回答');assert.ok(sent.some(x=>x.card==='test-4'));
    }else if(mode==='race'){
-    await page.locator('.moveStage .board').waitFor();await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();await page.locator('.moveStage [data-square="30"]').click();await page.waitForFunction(()=>document.querySelector('.sharedTurn')?.textContent==='相手の手番');assert.ok(sent.some(x=>x.attempt===0&&x.side));assert.equal(await page.locator('.movePrompt[open]').count(),0);
+    await page.locator('.moveStage .board').waitFor();await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();await page.locator('.moveStage [data-square="30"]').click();await page.locator('.arena[data-layout="raceMotion"] .raceMotionLabel').waitFor();await page.locator('.arena[data-layout="raceMotion"] [data-square="30"].raceLanded .piece').waitFor();await page.waitForFunction(()=>document.querySelector('.sharedTurn')?.textContent==='相手の手番');assert.ok(sent.some(x=>x.attempt===0&&x.side));assert.equal(await page.locator('.movePrompt[open]').count(),0);
    }else{
     await page.locator('.exactGauge').waitFor();await fits('.exactGauge,.exactGaugeTools,.exactSend');await page.getByRole('button',{name:'+100',exact:true}).click();await page.getByRole('button',{name:'+10',exact:true}).click();assert.equal(await page.locator('.exactGaugeValue').textContent(),'+110');await page.locator('.exactSend').click();await page.waitForFunction(()=>document.querySelector('.exactSend')?.disabled===true);assert.ok(sent.some(x=>x.value===110));
    }
    await page.unroute(pattern);await page.evaluate(()=>sessionStorage.removeItem('kigan-battle-v1'));
   }
+  await page.goto(url+'/battle/');
+  let watchCalls=[],watchSnap={watch:true,room:'1234',matchId:'watch-test',mode:'exact',phase:'answer',round:1,picker:0,sente:0,scores:[1,2],names:['甲','乙'],connected:2,deadline:Date.now()+30000,submitted:[true,false],question:{sfen:hand[0].sfen,points:2},last:null};
+  await page.route(pattern,async route=>{
+   const req=route.request(),path=new URL(req.url()).pathname;const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
+   if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+   watchCalls.push([req.method(),path]);await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify({...watchSnap,now:Date.now()})});
+  });
+  await page.locator('#watchOpen').click();await page.locator('#watchCode').fill('1234');await page.locator('#watchStart').click();await page.locator('.arena[data-layout="watchBoard"] .board').waitFor();assert.equal(await page.locator('#myName').textContent(),'甲');assert.equal(await page.locator('#peerName').textContent(),'乙');assert.equal(await page.locator('#mine').textContent(),'1/5');assert.equal(await page.locator('#arena button,#arena input').count(),0);assert.match(await page.locator('.watchFooter').textContent(),/回答済み/);
+  watchSnap={...watchSnap,phase:'end',winner:1,last:{round:1,mode:'exact',player:1,points:1,reason:'answer',eval:110,bestLabel:'▲７四銀打',answers:[100,110],errors:[10,0]}};
+  await page.locator('.watchReveal').waitFor();assert.match(await page.locator('.watchReveal').textContent(),/最善手/);await page.waitForFunction(()=>document.querySelector('#phase').textContent==='対局終了');
+  await page.locator('#quit').click();assert.equal(await page.locator('#watchOpen').isVisible(),true);assert.ok(watchCalls.every(([method,path])=>method==='GET'&&path==='/rooms/1234/watch'));await page.unroute(pattern);
  }
     }
     await page.goto(url);
