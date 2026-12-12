@@ -10,7 +10,7 @@ const rows=Array.from({length:180},(_,i)=>{
  const grid=Array.from({length:9},()=>Array(9).fill(null));
  grid[0][4]='k';grid[8][4]='K';grid[2][f]='+B';grid[5][g]='+r';grid[6][h]='P';
  const ranks=grid.map(row=>{let s='',n=0;for(const p of row){if(p){if(n)s+=n;n=0;s+=p;}else n++;}return s+(n||'');});
- return {sfen:ranks.join('/')+' b 2Pp '+(i+1),eval_black:i%2?500+i:-500-i};
+ return {sfen:ranks.join('/')+' b 2Pp '+(i+1),eval_black:(i%2?1:-1)*(100+Math.floor(i/2)*137%2800)};
 });
 const server=createServer(async(req,res)=>{
  if(/^\/assets\/frog-(title\.png|forms\.part[012])$/.test(req.url)){try{res.setHeader('Content-Type',req.url.endsWith('.png')?'image/png':'application/octet-stream');res.end(await readFile(new URL('..'+req.url.split('?')[0],import.meta.url)));}catch{res.statusCode=404;res.end();}return;}
@@ -52,7 +52,7 @@ try{
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
     await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
     await page.locator('#choices button').first().waitFor();
-    assert.equal(await page.locator('#choices button').count(),2);await fits('#boards .boardCard,#choices button');
+    assert.equal(await page.locator('#choices button').count(),2);assert.match(await page.locator('#instruction').innerText(),/先手番/);assert.equal(await page.locator('#boards .activeTurn').innerText(),'▲ 先手番');await fits('#boards .boardCard,#choices button');
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'馬'}).count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -82,8 +82,8 @@ try{
     await page.locator('#choices button').first().click();await page.locator('#result').waitFor();
     assert.match(await page.locator('#delta').innerText(),/^[+-]\d+ ／ \+\d+ pt$/);
     if(width===375){
-     const helpers=await page.evaluate(()=>({side:[1,100,101,300,301,600,601,1200,1201].map(sidePoints),score:modeValue('survival',{correct:3,points:900}),flash:modeValue('flash',{correct:2,points:400}),exact:modeValue('exact',{n:2,error:51}),speed:modeValue('speed',{correct:7})}));
-     assert.deepEqual(helpers,{side:[1000,1000,700,700,400,400,200,200,100],score:900,flash:400,exact:26,speed:7});
+     const helpers=await page.evaluate(()=>({side:[1,100,101,300,301,600,601,1200,1201].map(sidePoints),score:modeValue('survival',{correct:3,points:900}),flash:modeValue('flash',{correct:2,points:400}),exact:modeValue('exact',{n:2,error:51}),speed:modeValue('speed',{correct:7,points:1234}),levels:[advanceLevel(0,false),advanceLevel(0,true),advanceLevel(1,false),advanceLevel(20,true)],gaps:[[0,3000],[0,2500],[0,1]].map(gapPoints),bands:[-3000,-2400,-1,0,599,600,3000].map(exactBand),schedule:exactSchedule(()=>.5).sort((a,b)=>a-b)}));
+     assert.deepEqual(helpers,{side:[1000,1000,700,700,400,400,200,200,100],score:900,flash:400,exact:26,speed:1234,levels:[0,1,0,20],gaps:[0,500,2999],bands:[0,0,4,5,5,6,9],schedule:[0,1,2,3,4,5,6,7,8,9]});
      page.on('dialog',dialog=>dialog.accept());
      await page.locator('#back').click();
      await page.getByRole('button',{name:/絶対感覚/}).click();
@@ -96,18 +96,18 @@ try{
      await page.getByRole('button',{name:'判定',exact:true}).click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/誤差/);
      await page.locator('#back').click();
      await page.getByRole('button',{name:/不撓不屈/}).click();
-     const actual=async()=>page.locator('#boards .cell').evaluateAll(cells=>{const find=t=>cells.findIndex(c=>c.querySelector('.glyph')?.textContent===t);const f=find('馬')%9,g=find('龍')%9,h=find('歩兵')%9;const i=f+9*g+81*h;return i%2?500+i:-500-i;});
+     const actual=async()=>page.locator('#boards .cell').evaluateAll(cells=>{const find=t=>cells.findIndex(c=>c.querySelector('.glyph')?.textContent===t);const f=find('馬')%9,g=find('龍')%9,h=find('歩兵')%9;const i=f+9*g+81*h;return (i%2?1:-1)*(100+Math.floor(i/2)*137%2800);});
      for(let i=0;i<4;i++){
       await page.locator('#choices button').first().waitFor();const truth=await actual(),options=await page.locator('#choices button').allTextContents();
       const index=options.findIndex(v=>Number(v)===truth);assert.ok(index>=0);
       await page.locator('#choices button').nth(i===0?index:1-index).click();await page.locator('#result').waitFor();
-      const points=Number((await page.locator('#delta').innerText()).match(/\+(\d+) pt$/)[1]);if(i===0)assert.ok(points>0);else assert.equal(points,0);
+      const points=Number((await page.locator('#delta').innerText()).match(/\+(\d+) pt$/)[1]);assert.equal(points,i===0?3000-Math.abs(Number(options[0])-Number(options[1])):0);assert.match(await page.locator('#instruction').innerText(),i===1?/9級/:/10級/);
       if(i<3)await page.locator('#result').waitFor({state:'hidden'});
      }
      await page.locator('#summaryValue').waitFor();assert.match(await page.locator('#summaryValue').innerText(),/pt$/);
      await page.locator('#summaryHome').click();await page.locator('#otherModes').click();await page.getByRole('button',{name:/刹那見切/}).click();
      await page.locator('#boards .board').waitFor();assert.equal(await page.locator('#choices button').count(),0);
-     await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);
+     await page.locator('#choices button').first().waitFor();assert.equal(await page.locator('#boards').isVisible(),false);assert.match(await page.locator('#instruction').innerText(),/先手番/);
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
     }
     assert.deepEqual(errors,[]);await page.close();console.log(name,width,'PASS');
