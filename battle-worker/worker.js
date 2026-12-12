@@ -45,7 +45,7 @@ async function deal(env,used,mode){
 }
 function allMoves(pos,limit=Infinity){const out=[];for(const [i,p] of pos.board.flat().entries())if(p&&owner(p)===pos.turn){out.push(...shogiLegal(pos,i).map(toUSI));if(out.length>=limit)return out;}for(const item of pos.hands[pos.turn]){out.push(...shogiLegal(pos,null,item.split("×")[0]).map(toUSI));if(out.length>=limit)return out;}return out;}
 function hasFourMoves(pos){return allMoves(pos,4).length>=4;}
-function buildOptions(q,decoys,shuffle=rand){if(!Array.isArray(decoys)||decoys.length!==3||new Set(decoys).size!==3||decoys.includes(q.best))return null;const pos=parseSfen(q.sfen);for(const m of decoys)if(typeof m!=="string"||!verifiedBest(pos,m))return null;const opts=[q.best,...decoys];for(let i=opts.length-1;i>0;i--){const j=shuffle(i+1);[opts[i],opts[j]]=[opts[j],opts[i]];}return opts;}
+function buildOptions(q,decoys,shuffle=rand){if(!Array.isArray(decoys)||decoys.length>3||new Set(decoys).size!==decoys.length||decoys.includes(q.best))return null;const pos=parseSfen(q.sfen);for(const m of decoys)if(typeof m!=="string"||!verifiedBest(pos,m))return null;const opts=[q.best,...decoys];for(let i=opts.length-1;i>0;i--){const j=shuffle(i+1);[opts[i],opts[j]]=[opts[j],opts[i]];}return opts;}
 const publicCard=c=>({card:c.card,sfen:c.sfen,points:c.points});
 const MAX_PHOTO=120000;
 function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MAX_PHOTO||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(v))return false;try{const b=atob(v.slice(23));return b.length>4&&b.charCodeAt(0)===255&&b.charCodeAt(1)===216&&b.charCodeAt(b.length-2)===255&&b.charCodeAt(b.length-1)===217;}catch{return false;}}
@@ -55,8 +55,8 @@ function view(s,i,now){
  return {rules:"dual",mode,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:mode==="eval"?[GOAL-s.scores[1],GOAL-s.scores[0]]:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,names:s.players.map((p,j)=>p.name||("棋士"+(j+1))),hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&q?{...publicCard(q),...(mode==="move"?{options:q.options}:{}),...(s.picker===i?{best:q.best,eval:q.eval}:{})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
-async function startPick(s,env,picker,now){const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
-function pick(s,c,now,options){s.question={...c,options};s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
+async function startPick(s,env,picker,now){const hand=await deal(env,s.used,s.mode);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.draft=null;s.phase="pick";s.deadline=Date.now()+(s.mode==="move"?MOVE_PICK_MS:PICK_MS);}
+function pick(s,c,now,options){s.question={...c,options};s.draft=null;s.used.push(c.source);s.hand=[];s.phase="answer";s.deadline=now+ANSWER_MS;}
 function applyRound(s,move,now){
  const q=s.question,i=1-s.picker,mode=s.mode,correct=mode==="move"?move===q.best:move===(q.eval>0?"black":"white"),side=parseSfen(q.sfen).turn;
  let player=i,points=0;
@@ -67,7 +67,7 @@ function applyRound(s,move,now){
 }
 async function answer(s,env,move,now){const i=1-s.picker;if(!applyRound(s,move,now))await startPick(s,env,i,now);}
 async function pickTimeout(s,env,now){
- const i=1-s.picker,points=s.mode==="move"?1:Math.max(0,...s.hand.map(c=>c.points));
+ if(s.mode==="move"&&s.hand.length){const c=s.hand.find(x=>x.card===s.draft?.card)||s.hand[0];const options=buildOptions(c,s.draft?.card===c.card?s.draft.decoys:[])||buildOptions(c,[]);pick(s,c,now,options);return;}const i=1-s.picker,points=s.mode==="move"?1:Math.max(0,...s.hand.map(c=>c.points));
  if(s.mode==="move")s.scores[i]=Math.min(MOVE_GOAL,s.scores[i]+points);else s.scores[1-i]=Math.max(0,s.scores[1-i]-points);
  recordResult(s,{round:s.round,player:i,answerer:null,correct:null,points,reason:"pick_timeout",mode:s.mode});
  if(s.mode==="move"?s.scores[i]>=MOVE_GOAL:s.scores[1-i]===0){finish(s,i,"goal");return;}await startPick(s,env,i,now);
@@ -126,7 +126,7 @@ export class BattleRoom {
   if(action==="leave"&&s.phase!=="end")finish(s,s.players.length===2?1-i:null,"leave");
   else if(action==="pick"||action==="answer"){
    if(body.round!==s.round||body.round<1)error="古いターンです";
-   else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(!c)error="無効なカード";else{const options=s.mode==="move"?buildOptions(c,body.decoys):null;if(s.mode==="move"&&!options)error="異なる合法手を3つ選んでください";else pick(s,c,Date.now(),options);}}
+   else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(!c)error="無効なカード";else{const options=s.mode==="move"?buildOptions(c,body.decoys):null;if(s.mode==="move"&&!options)error="異なる合法手を3つまで選んでください";else if(s.mode==="move"&&body.draft===true)s.draft={card:c.card,decoys:body.decoys.slice()};else pick(s,c,Date.now(),options);}}
    else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=body.move??body.side;if(s.mode==="move"?!s.question.options.includes(m):!["black","white"].includes(m))error="選択肢が無効です";else await answer(s,this.env,m,Date.now());}
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
