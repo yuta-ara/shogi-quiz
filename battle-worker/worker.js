@@ -1,4 +1,4 @@
-import {parseSfen,verifiedBest,toUSI,bestMoveLabel} from "../battle/shogi-rules.js";
+import {parseSfen,verifiedBest,toUSI,bestMoveLabel} from "./shogi-rules.js";
 // Server-authoritative room state. No answer or hand leaks to the other player.
 const GOAL=10000, PICK_MS=20000, ANSWER_MS=15000, GRACE=20000, WAIT_MS=300000;
 const bands=[[2400,2900],[1200,2300],[500,1100],[200,400],[0,100]];
@@ -47,7 +47,7 @@ function validPhoto(v){if(v==="")return true;if(typeof v!=="string"||v.length>MA
 function recordResult(s,result){s.last=result;const entry={...result};delete entry.sfen;s.results=[...(s.results||[]),entry].slice(-32);}
 function view(s,i,now){
  const own=s.phase==="pick"&&s.picker===i;
- return {protocol:3,room:s.room,me:i,phase:s.phase,picker:s.picker,scores:s.scores,round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&s.question?{...publicCard(s.question),...(s.picker===i?{best:s.question.best}: {})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
+ return {rules:"best-move",room:s.room,me:i,phase:s.phase,picker:s.picker,scores:[GOAL-s.scores[1],GOAL-s.scores[0]],round:s.round,deadline:s.deadline,now,winner:s.winner??null,reason:s.reason??null,connected:s.players.length,hand:own?s.hand.map(c=>({...publicCard(c),eval:c.eval,best:c.best})):[],question:s.phase==="answer"&&s.question?{...publicCard(s.question),...(s.picker===i?{best:s.question.best}: {})}:null,last:s.last??null,results:s.results||[],peerPhotoVersion:s.players[1-i]?.photoVersion||"",peerRemaining:s.players.length===2?Math.max(0,GRACE-(now-s.players[1-i].seen)):null};
 }
 function finish(s,winner,reason){s.phase="end";s.winner=winner;s.reason=reason;s.deadline=null;s.hand=[];s.question=null;}
 async function startPick(s,env,picker,now){const hand=await deal(env,s.used);s.round++;s.picker=picker;s.hand=hand;s.question=null;s.phase="pick";s.deadline=Date.now()+PICK_MS;}
@@ -119,7 +119,7 @@ export class BattleRoom {
   else if(action==="pick"||action==="answer"){
    if(body.round!==s.round||body.round<1)error="古いターンです";
    else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(c)pick(s,c,Date.now());else error="無効なカード";}
-   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof body.move==="string"){const m=verifiedBest(parseSfen(s.question.sfen),body.move);if(!m)error="非合法手";else await answer(s,this.env,toUSI(m),Date.now());}
+   else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=verifiedBest(parseSfen(s.question.sfen),body.move??body.side);if(!m)error="非合法手";else await answer(s,this.env,toUSI(m),Date.now());}
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
   await this.ctx.storage.put("state",s);if(s.phase==="end"&&s.players.some(p=>p.photo)){const alarm=await this.ctx.storage.getAlarm();if(alarm===null||alarm>Date.now()+5*60*1000)await this.ctx.storage.setAlarm(Date.now()+5*60*1000);}return error?json({error,state:view(s,i,Date.now())},409):json(view(s,i,Date.now()));
@@ -133,7 +133,7 @@ export default {async fetch(req,env){
  try{
   const p=new URL(req.url).pathname.split("/").filter(Boolean),token=tokenOf(req);
   let res;
-  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1,protocol:3});
+  if(p[0]==="health"&&req.method==="GET")res=json({ok:true,roomCodeDigits:4,profileVersion:1,resultHistory:1});
   else if(!validToken(token))res=fail("認証が無効です",401);
   else if(p[0]==="match"&&p.length===1&&req.method==="POST")res=await roomStub(env,"matchmaking").fetch("https://room/match",{method:"POST",headers:{Authorization:"Bearer "+token},body:"{}"});
   else if(p[0]==="rooms"&&p.length===1&&req.method==="POST"){

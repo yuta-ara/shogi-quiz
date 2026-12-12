@@ -5,7 +5,7 @@
 2. GitHubのこのリポジトリを接続し、本番ブランチ main を指定。Workerのルートディレクトリは battle-worker、デプロイコマンドは npx wrangler deploy。wrangler.toml の ROOM binding と SQLite Durable Object migration を使用する。
    CLI の場合: cd battle-worker && npx wrangler login && npx wrangler deploy
 3. GitHub Pages の data/ が公開されていることを確認。別のホストなら wrangler.toml の DATA_BASE（末尾 / 必須）を変更。フロント側の配信オリジンも ALLOWED_ORIGINS に追加する。
-4. デプロイ後に Worker URL の /health が {"ok":true,"roomCodeDigits":4,"protocol":3} を返すことを確認。
+4. デプロイ後に Worker URL の /health が {"ok":true,"roomCodeDigits":4} を返すことを確認。
 5. battle/client.js の DEFAULT_ENDPOINT に本番 Worker URL を指定する。公開画面に接続設定は表示しない。
 6. 別ブラウザまたは別端末で、友達対戦とランダム対戦を確認する。
 
@@ -21,3 +21,8 @@
 - 公開中の問題データには評価値が含まれるため、熟練者の外部検索による不正を完全には防止できない。競技運用には非公開の問題プール、レート制限、濫用防止、対戦統計に基づく得点調整が必要。
 - 本番の接続先はソースコードで管理する。ログイン不要、対戦トークンはセッションストレージに保存。サーバーはポーリングで同期し、Workerの利用枠・リクエスト数は実運用で確認する。
 - main の battle-worker/worker.js が更新されたら Worker も再デプロイする。友達対戦は任意の4桁（先頭0も可）で作成・入室する。
+
+## 通信互換性
+- 従来のURL、認証、4桁ルーム、ポーリング、scores（獲得攻撃点）、answerのsideキーを維持する。sideの値は次の一手のUSI文字列。移行用にmoveキーも受け付ける。
+- HPはサーバー内部で減算し、従来のscoresから表示用HPへ変換する。通信のバージョン番号による接続拒否は行わない。
+- 旧評価値当てWorkerはUSI判定ができないため、接続できても新ルールで遊ぶにはWorker再デプロイが必要。Workerの依存ファイルはbattle-worker内に配置する。

@@ -15,12 +15,12 @@ const syncViewport=()=>{const v=window.visualViewport, height=v?.height||window.
 Promise.all([0,1,2].map(i=>fetch("../assets/frog-forms.part"+i).then(r=>{if(!r.ok)throw Error("asset");return r.arrayBuffer();}))).then(parts=>document.documentElement.style.setProperty("--frog-forms",`url("${URL.createObjectURL(new Blob(parts,{type:"image/png"}))}")`)).catch(()=>{});
 const persist=()=>{try{sessionStorage.setItem(STORE,JSON.stringify({token,room,lastFeedbackRound}));}catch{}};
 const message=t=>$("status").textContent=t;
-const friendly=e=>{const m=e?.message||"";return /[\u3000-\u9fff]/.test(m)&&!(/サーバー|Cloudflare|HTTPS|Worker|JSON|HTTP/i.test(m))?m:"通信できませんでした。もう一度お試しください。";};
+const friendly=e=>{const m=e?.message||"";if(m==="対戦サーバー更新待ちです")return m;return /[\u3000-\u9fff]/.test(m)&&!(/サーバー|Cloudflare|HTTPS|Worker|JSON|HTTP/i.test(m))?m:"通信できませんでした。もう一度お試しください。";};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 async function api(path,body,method="POST"){
  if(!endpoint)throw Error("現在対戦できません。しばらくしてからお試しください。");
  const r=await fetch(endpoint+path,{method,headers:{Authorization:"Bearer "+token,...(method==="POST"?{"Content-Type":"application/json"}:{})},body:method==="POST"?JSON.stringify(body||{}):undefined,cache:"no-store",signal:AbortSignal.timeout(12000)});
- const data=await r.json();if(!r.ok){if(data.state)apply(data.state);const msg=typeof data.error==="string"?data.error:"";const safe=["このパスワードは使用中です。別の4桁を入力してください","部屋が満員か、待機時間が終了しています","ルームがありません","古いターンです","現在は操作できません","好きな数字4桁を入力してください"];throw Error(r.status===404?"部屋が見つかりません。パスワードをご確認ください。":safe.includes(msg)?msg:"通信できませんでした。もう一度お試しください。");}return data;
+ const data=await r.json();if(!r.ok){if(data.state)apply(data.state);const msg=typeof data.error==="string"?data.error:"";const safe=["非合法手","このパスワードは使用中です。別の4桁を入力してください","部屋が満員か、待機時間が終了しています","ルームがありません","古いターンです","現在は操作できません","好きな数字4桁を入力してください"];throw Error(r.status===404?"部屋が見つかりません。パスワードをご確認ください。":safe.includes(msg)?msg:"通信できませんでした。もう一度お試しください。");}return data;
 }
 let profileSent=null,profileBusy=false,peerVersion="",peerBusy=false,profileEpoch=0;
 function localPhoto(){try{return localStorage.getItem("kigan-profile-photo-v1")||"";}catch{return "";}}
@@ -47,7 +47,7 @@ async function start(action){
  if(busy)return;busy=true;message("");try{
  const code=$("code").value.trim();
  if(action!=="match"&&!/^\d{4}$/.test(code))throw Error("数字4桁のパスワードを入力してください");
- {const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4||health.protocol!==3)throw Error("対戦サーバー更新待ちです");}
+ if(action!=="match"){const check=await fetch(endpoint+"/health",{cache:"no-store",signal:AbortSignal.timeout(8000)});const health=await check.json();if(!check.ok||health.roomCodeDigits!==4)throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
  $("code").blur();
  const r=action==="join"?await api("/rooms/"+code+"/join"):action==="create"?await api("/rooms",{code}):await api("/match");
  if(action==="create"&&r.room!==code){if(typeof r.room==="string")await api("/rooms/"+r.room+"/leave").catch(()=>{});throw Error("現在、友達対戦を利用できません。しばらくしてからお試しください。");}
@@ -110,7 +110,8 @@ function attackEffect(last,own){
 }
 
 const isOwn=s=>s.picker===s.me;
-function apply(s){if(s.protocol!==3){message("対戦サーバー更新待ちです");return;}if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();$("mine").textContent=s.scores[s.me].toLocaleString();$("theirs").textContent=s.scores[1-s.me].toLocaleString();$("mybar").style.width=Math.min(100,s.scores[s.me]/100)+"%";$("theirbar").style.width=Math.min(100,s.scores[1-s.me]/100)+"%";
+function hpFromState(s,i){return Math.max(0,Math.min(GOAL,s.protocol===3?s.scores[i]:GOAL-s.scores[1-i]));}
+function apply(s){if(state&&(s.round<state.round||s.now<state.now||(s.round===state.round&&state.phase==="answer"&&s.phase==="pick")))return;state=s;clockOffset=s.now-Date.now();const mine=hpFromState(s,s.me),theirs=hpFromState(s,1-s.me);$("mine").textContent=mine.toLocaleString();$("theirs").textContent=theirs.toLocaleString();$("mybar").style.width=mine/100+"%";$("theirbar").style.width=theirs/100+"%";
  const pending=new Map();for(const l of [...(Array.isArray(s.results)?s.results:[]),...(s.last?[s.last]:[])])if(Number.isInteger(l.round)&&l.round>lastFeedbackRound)pending.set(l.round,l);
  const events=[...pending.values()].sort((a,b)=>a.round-b.round);
  for(const l of events){const f=$("feedback"),own=l.player===s.me;lastFeedbackRound=l.round;persist();
@@ -130,7 +131,7 @@ function gesture(stage,kind,commit){
 }
 async function action(kind,value,stage){
  if(busy||fxRunning||!state||state.phase!==kind)return;const round=state.round;busy=true;const gen=generation;stage.classList.add("flying");if(kind==="pick"){stage.style.transform="translateY(-70vh) scale(.3)";stage.style.opacity="0";}
- try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value}:{round,move:value});if(gen===generation)apply(s);}
+ try{const s=await api("/rooms/"+room+"/"+kind,kind==="pick"?{round,card:value}:{round,side:value});if(gen===generation)apply(s);}
  catch(e){if(gen===generation){stage.classList.remove("flying");stage.style.transform="";stage.style.opacity="";message(friendly(e));}}finally{if(gen===generation)busy=false;}
 }
 function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
@@ -144,6 +145,7 @@ function moveBoard(q,stage,buttons){
 function render(){
  if(fxRunning)return;const s=state,a=$("arena");a.replaceChildren();a.dataset.layout="wait";if(s.phase==="wait"){$("phase").textContent="対戦相手待ち";const friend=/^\d{4}$/.test(s.room),w=wait(friend?"対戦相手待ち":"対戦相手を検索中","");if(friend){w.append(el("div","roomCode",s.room));const b=el("button","primary","パスワードをコピー");b.onclick=async()=>{try{await navigator.clipboard.writeText(s.room);b.textContent="コピー済み";}catch{message("表示された4桁を相手に伝えてください");}};w.append(b);}a.append(w);return;}
  if(s.phase==="end"){$("phase").textContent="対局終了";const w=wait(s.winner==null?"対局終了":s.winner===s.me?"勝利":"敗北",({goal:"HP 0",upgrade:"対戦ルール更新",disconnect:"通信切断",leave:"退出",expired:"待機期限終了"})[s.reason]||"");w.firstChild.className="win";w.dataset.outcome=s.winner===s.me?"win":"loss";const b=el("button","primary","ロビーに戻る");b.onclick=()=>{room="";persist();lobby();};w.append(b);a.append(w);return;}
+ if(s.rules!=="best-move"&&s.protocol!==3){$("phase").textContent="対戦ルール更新待ち";a.append(wait("サーバーの更新が必要です","接続は成功。次の一手に未対応です。"));return;}
  if(s.phase==="pick"&&isOwn(s)){$("phase").textContent="あなたの出題";renderHand();return;}
  if(s.phase==="answer"&&!isOwn(s)){a.dataset.layout="answer";$("phase").textContent="次の一手";const q=s.question,h=el("div","cardHead");h.append(el("span","","攻撃力"),el("strong","",q.points.toLocaleString()+" pt"));const stage=el("div","cardStage moveStage"),buttons=el("div","actions moveActions");a.append(h,stage,buttons);moveBoard(q,stage,buttons);return;}
  $("phase").textContent=s.phase==="pick"?"相手の出題":"相手の回答";if(s.phase==="answer"&&s.question){a.dataset.layout="observe";const stage=el("div","cardStage");stage.append(board(s.question.sfen));a.append(stage);}else a.append(wait("相手の出題待ち",""));
