@@ -33,7 +33,42 @@ try{
     await page.goto(url);await page.screenshot({path:'qa-screenshots/'+name+'-'+width+'-home.png',fullPage:true});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.deepEqual(await page.locator('#home button').allTextContents(),['対戦モード','その他モード','設定']);
-    await page.locator('#versusMock').click();await page.waitForURL('**/battle/');await page.goto(url);
+    await page.locator('#versusMock').click();await page.waitForURL('**/battle/');
+    // Exercise the actual selection UI at every viewport, using mocked room responses.
+    {
+     const pattern='https://kigan-battle.businesswar-play-7f2.workers.dev/**';
+     const hand=Array.from({length:5},(_,i)=>({card:'test-'+i,sfen:'4k4/9/9/9/9/9/9/9/4K4 b S 1',best:'S*7d',eval:200,points:2}));
+     const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+60000,names:['甲','乙'],hand,draft:null,question:null,results:[]};
+     const calls=[];
+     await page.route(pattern,async route=>{
+      const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
+      const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
+      if(method==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+      const body=method==='POST'?(req.postDataJSON()||{}):{};let out={...snap,now:Date.now()};
+      if(path==='/health')out={ok:true,roomCodeDigits:4};
+      else if(path.endsWith('/pick')){calls.push(body);if(body.draft)snap.draft={card:body.card,decoys:body.decoys};else{snap.phase='answer';snap.question={...hand[0],options:[hand[0].best,...body.decoys]};}out={...snap,now:Date.now()};}
+      await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(out)});
+     });
+     await page.locator('#friend').click();await page.locator('#code').fill('1234');await page.locator('#create').click();
+     await page.locator('.questionPanel').first().waitFor();assert.equal(await page.locator('.questionPanel').count(),5);
+     await fits('.questionPanel');
+     await page.locator('.questionPanel').first().click();await page.locator('.moveStage .board').waitFor();
+     assert.equal(await page.locator('.questionPanel').count(),0);assert.equal(await page.locator('.decoyChip').count(),3);
+     const board=page.locator('.moveStage .board'),rect=await board.boundingBox();
+     await board.evaluate(el=>window.__qaOriginalBoard=el);
+     const sameBoard=async()=>{assert.ok(await board.evaluate(el=>el===window.__qaOriginalBoard));const now=await board.boundingBox();for(const k of ['x','y','width','height'])assert.ok(Math.abs(rect[k]-now[k])<=0.5,k+' changed '+JSON.stringify([rect,now]));};
+     for(const sq of [30,31,32]){
+      await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();await sameBoard();
+      await page.locator('.moveStage [data-square="'+sq+'"]').click();await sameBoard();
+     }
+     assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),3);
+     assert.equal(await page.locator('.editorHead .panelBack').isDisabled(),true);
+     await fits('.moveStage .boardWrap,.fixedPickFooter');await page.locator('.editorSubmit .send').click();
+     await page.waitForFunction(()=>document.querySelector('#phase').textContent==='相手の回答');
+     assert.ok(calls.some(x=>!x.draft&&x.decoys.length===3));
+     await page.unroute(pattern);await page.evaluate(()=>sessionStorage.removeItem('kigan-battle-v1'));
+    }
+    await page.goto(url);
     if(width===375){
      assert.equal(await page.evaluate(()=>window.ShogiBossAudio.tracks.length),24);assert.deepEqual(await page.evaluate(()=>['answer_correct','answer_wrong'].map(id=>window.ShogiBossAudio.effectScore(id).events.map(e=>e.type))),[['bell','bell'],['buzzer','buzzer']]);
      await page.evaluate(()=>{const base=window.ShogiBossAudio,log=window.audioQA=[];window.ShogiBossAudio={...base,playTrack(ctx,id,options){const handle=base.playTrack(ctx,id,options);log.push(['track',id]);return {stop(){log.push(['stop',id]);handle.stop();},setVolume(v){log.push(['volume',v]);handle.setVolume(v);}};},playEffect(ctx,id,options){log.push(['fx',id]);return base.playEffect(ctx,id,options);}};});
