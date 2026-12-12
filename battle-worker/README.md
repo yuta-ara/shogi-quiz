@@ -1,6 +1,6 @@
-# 棋眼オンライン Ver.10.25
+# 棋眼オンライン Ver.10.26
 
-既存Worker kigan-battle、ROOMS Durable Object、URL、認証、4桁パスワード、ポーリングを維持。Cloudflare Workers Builds: main、ルート battle-worker、npx wrangler deploy。/health は release 10.25, rules dual を返す。
+既存Worker kigan-battle、ROOMS Durable Object、URL、認証、4桁パスワード、ポーリングを維持。Cloudflare Workers Builds: main、ルート battle-worker、npx wrangler deploy。/health は release 10.26, rules dual を返す。
 
 - 次の一手：出題者30秒、5枚から選び、盤上で合法な誤答候補を最大2手指す。毎回元の局面から指す。正解・重複・非合法手は候補に加えない。サーバーが正解と混ぜ1〜3択をランダム順で配信。候補が少なくても出題可。時間切れは保存された候補で自動出題。回答者30秒。正解2点、誤答・回答時間切れは出題者1点。10点先取。両者へ選択した手・正解・獲得点を開示。
 - 評価値：従来の5枚から出題し、先手有利／後手有利の2択。30秒で出題、30秒で回答。双方HP10000。正解で相手HPを削る。出題時間切れは出題側が手札最大攻撃点のダメージ。HP0で敗北。
@@ -9,3 +9,5 @@
 - 旧進行中ルームは終了扱い。新規ルームで対戦。通信インフラの設定やURLは変更しない。
 
 - 対戦開始時に先手・後手をサーバー抽選。先手から交互に出題。局面の手番は対戦上の先後と独立。名前・写真は設定から端末保存。持ち駒は左右の駒台へ。結果は一時演出のみ（履歴保存は維持）。
+
+- 端末別に対戦結果を matchId で重複なく保存。勝敗数はモード別。旧対戦の過去成績は遡及しない。

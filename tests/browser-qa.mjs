@@ -113,7 +113,7 @@ try{
      await page.locator('#otherModes').click();
      const modes=[['天下棋戦',['eight_crowns','divine_move','final_shogun']],['電光石火',['rook_rage','kingbreaker','second_form']],['絶対感覚',['judgment','eternal_mate','impossible_king']],['不撓不屈',['zero_mercy','final_crown','abyss']],['刹那見切',['demon_board','checkmate_storm','dragon_king']],['大局眼力',['one_move','final_shogun','fate_general']]];
      for(const [label,tracks] of modes){
-      await page.getByRole('button',{name:new RegExp(label)}).click();if(label==='天下棋戦')await page.locator('#rankAuto').click();
+      await page.getByRole('button',{name:label==='天下棋戦'?/^評価値/:new RegExp(label)}).click();if(label==='天下棋戦')await page.locator('#rankAuto').click();
       await page.waitForFunction(ids=>window.audioQA.some(x=>x[0]==='track'&&ids.includes(x[1])),tracks);
       const track=await page.evaluate(()=>window.audioQA.filter(x=>x[0]==='track').at(-1)[1]);assert.ok(tracks.includes(track));
       await page.locator('#back').click();
@@ -125,7 +125,7 @@ try{
     await page.locator('#pieceTheme').selectOption('double');
     if(width===375){await page.locator('#musicVolume').fill('35');assert.equal(await page.locator('#musicVolumeValue').innerText(),'35%');assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kigan-v5')).musicVolume),35);}
     await page.locator('#musicToggle').click();await page.locator('#soundToggle').click();await page.locator('#aboutClose').click();
-    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),6);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
+    await page.locator('#otherModes').click();assert.equal(await page.locator('#modeGrid button').count(),7);await fits('#modeGrid button,#rate,#peak,#rankGoal,#rankRemain');await page.locator('#recordNext').click();assert.match(await page.locator('#recordTitle').innerText(),/最善手/);await page.locator('#recordNext').click();assert.equal(await page.locator('#recordTitle').innerText(),'絶対感覚');await page.locator('#recordPrev').click();await page.locator('#recordPrev').click();await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--frog-forms').includes('blob:'));await page.getByRole('button',{name:/^評価値/}).click();await page.locator('#rankAuto').waitFor();assert.equal(await page.locator('#rankChoices button').count(),21);await fits('#rankAuto,#rankChoices button');await page.locator('#rankAuto').click();
     await page.locator('#choices button').first().waitFor();
     assert.equal(await page.locator('#choices button').count(),2);assert.match(await page.locator('#instruction').innerText(),/^問題 R\d+/);assert.equal(await page.locator('#boards .activeTurn').innerText(),'▲ 先手');assert.equal(await page.locator('#boards .activeTurn').getAttribute('aria-label'),'▲ 先手番');assert.deepEqual(await page.locator('#boards .turnMark').allTextContents(),['△ 後手','▲ 先手']);await fits('#boards .boardCard,#choices button');
     assert.equal(await page.locator('#boards .glyph').filter({hasText:'龍馬'}).count(),0);
@@ -197,12 +197,12 @@ try{
      await page.locator('#choices button').first().click();await page.locator('#result').waitFor();assert.match(await page.locator('#delta').innerText(),/\+\d+ pt$/);
     }
     if(width===375){
-     await page.goto(url);await page.locator('#otherModes').click();await page.getByRole('button',{name:/天下棋戦/}).click();await page.locator('#rankMoveStart').click();
-     await page.locator('#boards .cell').first().waitFor();assert.equal(await page.locator('#choices button').count(),0);assert.match(await page.locator('#instruction').innerText(),/第1問/);assert.equal(await page.locator('#result').isVisible(),false);
+     await page.goto(url);await page.locator('#otherModes').click();await page.locator('#modeGrid [data-mode="rankMove"]').click();
+     await page.locator('#boards .cell').first().waitFor();assert.equal(await page.locator('#choices button').count(),0);assert.match(await page.locator('#instruction').innerText(),/^局面評価値 [+-]?\d+/);assert.equal(await page.locator('#result').isVisible(),false);
      const m=await page.evaluate(()=>{const v=current.vs[0];return verifiedBest(v.pos,v.q.best_move);});assert.ok(m);
      if(m.drop){await page.locator('#boards .handPiece').filter({hasText:m.drop}).last().click();}else await page.locator('#boards [data-square="'+m.from+'"]').click();
      await page.locator('#boards [data-square="'+m.to+'"]').click();if(await page.locator('#controls button').count())await page.locator('#controls button').filter({hasText:m.promote?/^成る$/:/^成らない$/}).click();
-     await page.locator('#result').waitFor();assert.match(await page.locator('#verdict').innerText(),/正解/);assert.match(await page.locator('#delta').innerText(),/評価値/);assert.equal(await page.locator('#choices #result').count(),1);
+     await page.locator('#result').waitFor();assert.match(await page.locator('#verdict').innerText(),/正解/);assert.match(await page.locator('#delta').innerText(),/^最善手 /);assert.match(await page.locator('#instruction').innerText(),/^局面評価値 /);assert.equal(await page.locator('#choices #result').count(),1);
      await page.goto(url+'battle/');await page.locator('#friend').click();assert.equal(await page.locator('[data-duel-mode]').count(),2);await page.locator('#playerName').fill('テスト棋士');await page.locator('[data-duel-mode="eval"]').click();assert.equal(await page.locator('[data-duel-mode="eval"]').evaluate(e=>e.classList.contains('active')),true);
     }
     assert.deepEqual(errors,[]);await page.close();console.log(name,width,'PASS');
