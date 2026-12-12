@@ -37,7 +37,7 @@ try{
     // Exercise the actual selection UI at every viewport, using mocked room responses.
     {
      const pattern='https://kigan-battle.businesswar-play-7f2.workers.dev/**';
-     const hand=Array.from({length:5},(_,i)=>({card:'test-'+i,sfen:'4k4/9/9/9/9/9/9/9/4K4 b S 1',best:'S*7d',eval:200,points:2}));
+     const hand=Array.from({length:5},(_,i)=>({card:'test-'+i,sfen:'4k4/'+[i,'p',8-i].filter(Boolean).join('')+'/9/9/9/9/9/9/4K4 b S 1',best:'S*7d',eval:200,points:2}));
      const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+30000,names:['甲','乙'],hand,draft:null,question:null,results:[]};
      const calls=[];
      await page.route(pattern,async route=>{
@@ -50,16 +50,54 @@ try{
       await route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(out)});
      });
      await page.locator('#friend').click();await page.locator('#code').fill('1234');await page.locator('#create').click();
-     await page.locator('.questionPanel').first().waitFor();assert.equal(await page.locator('.questionPanel').count(),5);
-     await fits('.questionPanel');
-     await page.locator('.questionPanel').first().click();await page.locator('.moveStage .board').waitFor();
-     assert.equal(await page.locator('.questionPanel').count(),0);assert.equal(await page.locator('.decoyChip').count(),2);
+     const picker=page.locator('.boardPicker .board');
+     await picker.waitFor();
+     const pickerRect=await picker.boundingBox();
+     assert.ok(pickerRect.width>=width*.75,JSON.stringify(pickerRect));
+     await fits('.boardPicker .boardWrap,.boardPickerControls');
+     const count=page.locator('.boardPickerCount');
+     assert.equal(await count.textContent(),'1 / 3');
+     const swipe=async(direction)=>{
+      const {x,y,width,height}=await picker.boundingBox();
+      const start=x+width*(direction<0?.75:.25), end=x+width*(direction<0?.25:.75);
+      await page.mouse.move(start,y+height/2);
+      await page.mouse.down();
+      await page.mouse.move(end,y+height/2,{steps:4});
+      await page.mouse.up();
+     };
+     const occupied=()=>picker.locator('.cell:has(.piece)').evaluateAll(cells=>cells.map(cell=>cell.dataset.square));
+     const firstBoard=await occupied();
+     await swipe(-1);assert.equal(await count.textContent(),'2 / 3');
+     assert.notDeepEqual(await occupied(),firstBoard);
+     await swipe(-1);assert.equal(await count.textContent(),'3 / 3');
+     await swipe(-1);assert.equal(await count.textContent(),'1 / 3');
+     assert.deepEqual(await occupied(),firstBoard);
+     await swipe(1);assert.equal(await count.textContent(),'3 / 3');
+     await page.getByRole('button',{name:'次の局面',exact:true}).click();
+     assert.equal(await count.textContent(),'1 / 3');
+     await page.getByRole('button',{name:'この局面を選ぶ',exact:true}).click();
+     await page.locator('.moveStage .board').waitFor();
+     assert.equal(await picker.count(),0);
+     assert.equal(await page.locator('.decoyChip').count(),2);
      const board=page.locator('.moveStage .board'),rect=await board.boundingBox();
      await board.evaluate(el=>window.__qaOriginalBoard=el);
      const sameBoard=async()=>{assert.ok(await board.evaluate(el=>el===window.__qaOriginalBoard));const now=await board.boundingBox();for(const k of ['x','y','width','height'])assert.ok(Math.abs(rect[k]-now[k])<=0.5,k+' changed '+JSON.stringify([rect,now]));};
-     for(const sq of [30,31]){
-      await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();await sameBoard();
-      await page.locator('.moveStage [data-square="'+sq+'"]').click();await sameBoard();
+     const chooseSquare=async sq=>{
+      await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();
+      await sameBoard();
+      await page.locator('.moveStage [data-square="'+sq+'"]').click();
+      await page.getByRole('dialog',{name:'この手を登録しますか？'}).waitFor();
+      await sameBoard();
+     };
+     await chooseSquare(30);
+     assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),0);
+     await page.getByRole('button',{name:'いいえ',exact:true}).click();
+     assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),0);
+     for(const [i,sq] of [30,31].entries()){
+      await chooseSquare(sq);
+      assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),i);
+      await page.getByRole('button',{name:'はい',exact:true}).click();
+      await sameBoard();
      }
      assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),2);
      assert.equal(await page.locator('.editorHead .panelBack').isDisabled(),true);

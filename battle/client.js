@@ -1,4 +1,4 @@
-import {parseSfen,shogiLegal,applyShogi,verifiedBest,bestMoveLabel,owner,toUSI,toSfen} from "./shogi-rules.js?v=10.18";
+import {parseSfen,shogiLegal,applyShogi,bestMoveLabel,owner,toUSI,toSfen} from "./shogi-rules.js?v=10.18";
 // Keep online duel separate from solo records and screens.
 const $=id=>document.getElementById(id),STORE="kigan-battle-v1",GOAL=10000;
 const DEFAULT_ENDPOINT="https://kigan-battle.businesswar-play-7f2.workers.dev";
@@ -154,49 +154,70 @@ async function action(kind,value,stage){
 }
 function wait(title,desc){const w=el("div","waiting");w.append(el("h2","",title),el("p","",desc));return w;}
 function choiceLabel(pos,usi){const label=bestMoveLabel(pos,usi);if(!label||typeof usi!=="string"||usi.includes("*"))return label;return label+"（"+usi.slice(0,1)+"一二三四五六七八九"[usi.charCodeAt(1)-97]+"）";}
-function moveEditor(q,stage,tools,commit){
+function moveEditor(q,stage,dialog,commit){
  const pos=parseSfen(q.sfen), pieces=pos.board.flat();
- let moves=[],from=null,drop=null,pending=false;
+ let moves=[],from=null,drop=null;
  stage.append(board(q.sfen,pos.turn));
  const cells=[...stage.querySelectorAll(".cell")];
  const held=[...stage.querySelectorAll(".heldPiece")].filter(p=>p.dataset.side===pos.turn);
- let confirmed=verifiedBest(pos,decoys.at(-1));
 
  function paint(){
-  for(const cell of cells){
-   const i=Number(cell.dataset.square);
-   cell.classList.toggle("moveSelected",i===from);
-   cell.classList.toggle("moveTarget",moves.some(m=>m.to===i));
-   cell.classList.toggle("moveConfirmed",i===confirmed?.from||i===confirmed?.to);
-  }
-  for(const piece of held){
-   piece.classList.toggle("moveSelected",drop===piece.dataset.piece);
-   piece.classList.toggle("moveConfirmed",confirmed?.drop===piece.dataset.piece);
-  }
+  for(const cell of cells)cell.classList.toggle("moveSelected",Number(cell.dataset.square)===from);
+  for(const piece of held)piece.classList.toggle("moveSelected",drop===piece.dataset.piece);
  }
- function finishMove(move){
-  if(busy||fxRunning)return;
-  if(commit(toUSI(move))){confirmed=move;selectionCue();}
-  pending=false;
+ function reset(){
   from=null;
   drop=null;
   moves=[];
-  tools.replaceChildren();
   paint();
  }
+ function prompt(title){
+  const heading=el("h3","",title);
+  heading.id="movePrompt";
+  const options=el("div","movePromptButtons");
+  dialog.replaceChildren(heading,options);
+  if(!dialog.open)dialog.showModal();
+  return options;
+ }
+ function confirmMove(move){
+  const usi=toUSI(move);
+  if(usi===q.best||decoys.includes(usi)){
+   dialog.close();
+   reset();
+   message(usi===q.best?"正解以外の手を選んでください":"同じ手は選べません");
+   return;
+  }
+  const options=prompt("この手を登録しますか？");
+  options.before(el("p","",choiceLabel(pos,usi)));
+  const no=el("button","","いいえ"),yes=el("button","primary","はい");
+  no.onclick=()=>dialog.close();
+  yes.onclick=()=>{
+   if(!busy&&!fxRunning&&stage.isConnected&&decoys.length<2){
+    commit(usi);
+    selectionCue();
+   }
+   dialog.close();
+  };
+  options.append(no,yes);
+  no.focus();
+ }
+ dialog.onclose=reset;
  for(const cell of cells){
   const i=Number(cell.dataset.square);
   cell.onclick=()=>{
-   if(busy||fxRunning||pending||decoys.length>=2)return;
+   if(busy||fxRunning||dialog.open||decoys.length>=2)return;
    const found=moves.filter(m=>m.to===i);
-   if(found.length===1){finishMove(found[0]);return;}
+   if(found.length===1){confirmMove(found[0]);return;}
    if(found.length===2){
-    pending=true;
+    const options=prompt("駒を成りますか？");
     for(const move of found){
-     const button=el("button","primary",move.promote?"成る":"成らない");
-     button.onclick=()=>finishMove(move);
-     tools.append(button);
+     const button=el("button","",move.promote?"成る":"成らない");
+     button.onclick=()=>confirmMove(move);
+     options.append(button);
     }
+    const cancel=el("button","","戻る");
+    cancel.onclick=()=>dialog.close();
+    options.append(cancel);
     return;
    }
    from=pieces[i]&&owner(pieces[i])===pos.turn?i:null;
@@ -207,14 +228,64 @@ function moveEditor(q,stage,tools,commit){
  }
  for(const piece of held){
   piece.onclick=()=>{
-   if(busy||fxRunning||pending||decoys.length>=2)return;
+   if(busy||fxRunning||dialog.open||decoys.length>=2)return;
    from=null;
    drop=piece.dataset.piece;
    moves=shogiLegal(pos,null,drop);
    paint();
   };
  }
- paint();
+}
+function chooseMoveBoard(arena){
+ const candidates=state.hand.slice(0,3);
+ if(selected>=candidates.length)selected=0;
+ arena.dataset.layout="boardSelect";
+ $("phase").textContent="局面を選ぶ";
+ const stage=el("div","cardStage boardPicker");
+ const controls=el("div","boardPickerControls");
+ const prev=el("button","","‹"),next=el("button","","›"),choose=el("button","primary","この局面を選ぶ");
+ const count=el("span","boardPickerCount");
+ prev.setAttribute("aria-label","前の局面");
+ next.setAttribute("aria-label","次の局面");
+ count.setAttribute("aria-live","polite");
+ choose.setAttribute("aria-label","この局面を選ぶ");
+
+ function draw(){
+  stage.replaceChildren(board(candidates[selected].sfen));
+  count.textContent=(selected+1)+" / "+candidates.length;
+ }
+ function step(direction){
+  if(busy||fxRunning)return;
+  selected=(selected+direction+candidates.length)%candidates.length;
+  draw();
+ }
+ prev.onclick=()=>step(-1);
+ next.onclick=()=>step(1);
+ choose.onclick=()=>{
+  if(busy||fxRunning)return;
+  selectionCue();
+  editorOpen=true;
+  saveDraft(candidates[selected]);
+  renderHand();
+ };
+ let pointer=null;
+ stage.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  pointer={id:e.pointerId,x:e.clientX,y:e.clientY};
+  stage.setPointerCapture(e.pointerId);
+ };
+ stage.onpointerup=e=>{
+  if(pointer?.id!==e.pointerId)return;
+  const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
+  pointer=null;
+  if(Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.25)step(dx<0?1:-1);
+ };
+ stage.onlostpointercapture=stage.onpointercancel=()=>{pointer=null;};
+ prev.disabled=next.disabled=candidates.length<2;
+ choose.append(count);
+ controls.append(prev,choose,next);
+ arena.append(stage,controls);
+ draw();
 }
 function peerWaiting(title){
  const panel=wait(title,""),frame=el("div","waitingPortrait");
@@ -241,15 +312,15 @@ function renderHand(){
  if(fxRunning)return;const a=$("arena"),q=state.hand[selected],move=state.mode==="move";a.replaceChildren();
  if(!q){a.dataset.layout="wait";a.append(wait("準備中",""));return;}
  if(!editorOpen){
+  if(move){chooseMoveBoard(a);return;}
   a.dataset.layout="panelSelect";$("phase").textContent="局面を選ぶ";
   const list=el("div","questionPanels");
   state.hand.forEach((card,i)=>{
    const x=el("button","questionPanel"),preview=el("span","panelPreview"),info=el("span","panelInfo");
    x.setAttribute("aria-label","カード "+(i+1));preview.append(board(card.sfen));
-   info.append(el("small","","局面 "+(i+1)),el("strong","",move?choiceLabel(parseSfen(card.sfen),card.best):(card.eval>0?"先手有利 ":"後手有利 ")+card.eval));
-   if(!move)info.append(el("small","",card.points.toLocaleString()+" HP"));
+   info.append(el("small","","局面 "+(i+1)),el("strong","",(card.eval>0?"先手有利 ":"後手有利 ")+card.eval),el("small","",card.points.toLocaleString()+" HP"));
    x.append(preview,info,el("span","panelArrow","›"));
-   x.onclick=()=>{if(busy||fxRunning)return;selectionCue();selected=i;decoys=[];editorOpen=true;if(move)saveDraft(card);renderHand();};
+   x.onclick=()=>{if(busy||fxRunning)return;selectionCue();selected=i;decoys=[];editorOpen=true;renderHand();};
    list.append(x);
   });a.append(list);return;
  }
@@ -258,10 +329,21 @@ function renderHand(){
  back.disabled=decoys.length>0;back.onclick=()=>{if(busy||decoys.length)return;editorOpen=false;renderHand();};
  const correct=el("span","editorCorrect",move?"正解 "+choiceLabel(pos,q.best):(q.eval>0?"先手有利 ":"後手有利 ")+q.eval);
  const count=el("strong","",move?decoys.length+"/2":q.points.toLocaleString()+" pt");h.append(back,correct,count);
- const stage=el("div","cardStage"+(move?" moveStage":"")),footer=el("div","pickFooter"+(move?" fixedPickFooter":"")),x=el("button","primary send","↑ 出題"),tools=el("div","actions moveActions"),chips=el("div","decoyList");
- const refresh=()=>{back.disabled=decoys.length>0;if(move){for(let i=0;i<2;i++){let chip=chips.children[i];if(!chip){chip=el("span","decoyChip");chips.append(chip);}const m=decoys[i];chip.className="decoyChip"+(m?(i===decoys.length-1?" latestDecoy":" filledDecoy"):" emptyDecoy");chip.textContent=m?choiceLabel(pos,m):"—";chip.title=m?choiceLabel(pos,m):"未選択";}count.textContent=decoys.length+"/2";x.textContent="↑ "+(decoys.length+1)+"択で出題";}};
- x.onclick=()=>{if(!tools.children.length)action("pick",q.card,stage);};
- if(move){moveEditor(q,stage,tools,m=>{if(m===q.best){message("正解以外の手を選んでください");return;}if(decoys.includes(m)){message("同じ手は選べません");return;}if(decoys.length>=2)return;decoys.push(m);message("");refresh();saveDraft(q);return true;});const row=el("div","editorSubmit");row.append(x,tools);footer.append(chips,row);}
+ const stage=el("div","cardStage"+(move?" moveStage":"")),footer=el("div","pickFooter"+(move?" fixedPickFooter":"")),x=el("button","primary send","↑ 出題"),dialog=el("dialog","movePrompt"),chips=el("div","decoyList");
+ const refresh=()=>{back.disabled=decoys.length>0;if(move){for(let i=0;i<2;i++){let chip=chips.children[i];if(!chip){chip=el("span","decoyChip");chips.append(chip);}const m=decoys[i];chip.className="decoyChip"+(m?(" filledDecoy"):" emptyDecoy");chip.textContent=m?choiceLabel(pos,m):"—";chip.title=m?choiceLabel(pos,m):"未選択";}count.textContent=decoys.length+"/2";x.textContent="↑ "+(decoys.length+1)+"択で出題";}};
+ x.onclick=()=>action("pick",q.card,stage);
+ if(move){
+  dialog.setAttribute("aria-labelledby","movePrompt");
+  moveEditor(q,stage,dialog,m=>{
+   decoys.push(m);
+   message("");
+   refresh();
+   saveDraft(q);
+  });
+  const row=el("div","editorSubmit");
+  row.append(x);
+  footer.append(chips,row,dialog);
+ }
  else{stage.append(board(q.sfen));gesture(stage,"pick",()=>action("pick",q.card,stage));footer.append(x);}refresh();a.append(h,stage,footer);
 }
 persist();lobby();
