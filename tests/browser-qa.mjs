@@ -38,7 +38,7 @@ try{
     {
      const pattern='https://kigan-battle.businesswar-play-7f2.workers.dev/**';
      const hand=Array.from({length:5},(_,i)=>({card:'test-'+i,sfen:'4k4/9/9/9/9/9/9/9/4K4 b S 1',best:'S*7d',eval:200,points:2}));
-     const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+60000,names:['甲','乙'],hand,draft:null,question:null,results:[]};
+     const snap={rules:'dual',mode:'move',room:'1234',me:0,phase:'pick',picker:0,scores:[0,0],round:1,deadline:Date.now()+30000,names:['甲','乙'],hand,draft:null,question:null,results:[]};
      const calls=[];
      await page.route(pattern,async route=>{
       const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
@@ -53,19 +53,19 @@ try{
      await page.locator('.questionPanel').first().waitFor();assert.equal(await page.locator('.questionPanel').count(),5);
      await fits('.questionPanel');
      await page.locator('.questionPanel').first().click();await page.locator('.moveStage .board').waitFor();
-     assert.equal(await page.locator('.questionPanel').count(),0);assert.equal(await page.locator('.decoyChip').count(),3);
+     assert.equal(await page.locator('.questionPanel').count(),0);assert.equal(await page.locator('.decoyChip').count(),2);
      const board=page.locator('.moveStage .board'),rect=await board.boundingBox();
      await board.evaluate(el=>window.__qaOriginalBoard=el);
      const sameBoard=async()=>{assert.ok(await board.evaluate(el=>el===window.__qaOriginalBoard));const now=await board.boundingBox();for(const k of ['x','y','width','height'])assert.ok(Math.abs(rect[k]-now[k])<=0.5,k+' changed '+JSON.stringify([rect,now]));};
-     for(const sq of [30,31,32]){
+     for(const sq of [30,31]){
       await page.locator('.moveStage .heldPiece[data-side="black"][data-piece="銀"]').click();await sameBoard();
       await page.locator('.moveStage [data-square="'+sq+'"]').click();await sameBoard();
      }
-     assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),3);
+     assert.equal(await page.locator('.decoyChip:not(.emptyDecoy)').count(),2);
      assert.equal(await page.locator('.editorHead .panelBack').isDisabled(),true);
      await fits('.moveStage .boardWrap,.fixedPickFooter');await page.locator('.editorSubmit .send').click();
      await page.waitForFunction(()=>document.querySelector('#phase').textContent==='相手の回答');
-     assert.ok(calls.some(x=>!x.draft&&x.decoys.length===3));
+     assert.ok(calls.some(x=>!x.draft&&x.decoys.length===2));
      await page.unroute(pattern);await page.evaluate(()=>sessionStorage.removeItem('kigan-battle-v1'));
     }
     await page.goto(url);
