@@ -511,7 +511,7 @@ function boot(){
  };
  const library=()=>window.ShogiBossAudio;
  const musicLevel=()=>Math.max(0,Math.min(1,Number(state.musicVolume??65)/100))*.82;
- function chooseTrack(key){const pool=playlists[key]||playlists.home;const previous=lastTracks.get(key);const choices=pool.filter(id=>id!==previous);const pick=(choices.length?choices:pool);const id=pick[Math.floor(Math.random()*pick.length)];lastTracks.set(key,id);return id;}
+ function chooseTrack(key){if(key==='rankMove')key='rank';const pool=playlists[key]||playlists.home;const previous=lastTracks.get(key);const choices=pool.filter(id=>id!==previous);const pick=(choices.length?choices:pool);const id=pick[Math.floor(Math.random()*pick.length)];lastTracks.set(key,id);return id;}
  function unlock(){if(!state.sound&&!state.music)return;try{audio ||= new (window.AudioContext||window.webkitAudioContext)();if(audio.state!=='running'&&!unlocking){unlocking=audio.resume().then(()=>{startMusic();}).catch(()=>{}).finally(()=>{unlocking=null;});}}catch{}}
  function stopFx(){clearTimeout(duckTimer);duckTimer=null;if(fxHandle){fxHandle.stop();fxHandle=null;}if(musicHandle)musicHandle.setVolume(musicLevel());}
 

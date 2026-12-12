@@ -127,7 +127,7 @@ export class BattleRoom {
   if(action==="leave"&&s.phase!=="end")finish(s,s.players.length===2?1-i:null,"leave");
   else if(action==="pick"||action==="answer"){
    if(body.round!==s.round||body.round<1)error="古いターンです";
-   else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(!c)error="無効なカード";else{const options=s.mode==="move"?buildOptions(c,body.decoys):null;if(s.mode==="move"&&!options)error="異なる合法手を3つまで選んでください";else if(s.mode==="move"&&body.draft===true)s.draft={card:c.card,decoys:body.decoys.slice()};else pick(s,c,Date.now(),options);}}
+   else if(action==="pick"&&s.phase==="pick"&&s.picker===i){const c=s.hand.find(c=>c.card===body.card);if(!c)error="無効なカード";else{const options=s.mode==="move"?buildOptions(c,body.decoys):null;const prev=s.draft;const rewrites=s.mode==="move"&&prev?.decoys?.length&&(prev.card!==c.card||!Array.isArray(body.decoys)||prev.decoys.some((m,j)=>body.decoys[j]!==m));if(s.mode==="move"&&(!options||rewrites))error="異なる合法手を3つまで選んでください";else if(s.mode==="move"&&body.draft===true)s.draft={card:c.card,decoys:body.decoys.slice()};else pick(s,c,Date.now(),options);}}
    else if(action==="answer"&&s.phase==="answer"&&s.picker!==i&&typeof (body.move??body.side)==="string"){const m=body.move??body.side;if(s.mode==="move"?!s.question.options.includes(m):!["black","white"].includes(m))error="選択肢が無効です";else await answer(s,this.env,m,Date.now());}
    else error="現在は操作できません";
   }else if(!["state","join","leave"].includes(action))error="無効な操作";
