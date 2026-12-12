@@ -5,7 +5,7 @@
 2. 設定 → ビルドで GitHub の `yuta-ara/shogi-quiz` を接続する。本番ブランチは `main`、ルートディレクトリは `battle-worker`、ビルドコマンドは空欄、デプロイコマンドは `npx wrangler deploy`。`wrangler.toml` の `ROOMS` バインディングと SQLite Durable Object のマイグレーションを使用する。
    CLI の場合: cd battle-worker && npx wrangler login && npx wrangler deploy
 3. GitHub Pages の data/ が公開されていることを確認。別のホストなら wrangler.toml の DATA_BASE（末尾 / 必須）を変更。フロント側の配信オリジンも ALLOWED_ORIGINS に追加する。
-4. デプロイ後に Worker URL の /health が {"ok":true,"roomCodeDigits":4} を返すことを確認。
+4. デプロイ後に `/health` が `ok: true`、`roomCodeDigits: 4`、`rules: "best-move"`、`initialHP: 10000` と対象の `release` を返すことを確認する。
 5. battle/client.js の DEFAULT_ENDPOINT に本番 Worker URL を指定する。公開画面に接続設定は表示しない。
 6. 別ブラウザまたは別端末で、友達対戦とランダム対戦を確認する。
 
